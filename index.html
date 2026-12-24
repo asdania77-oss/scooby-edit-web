@@ -257,23 +257,34 @@ let uid=1;
    (ujung sempit di kiri-atas, melebar ke bawah, bertepi gelap) + perbedaan
    antarframe untuk gerakan/perubahan UI di titik kursor. */
 let zoomOn=false,zoomLevel=1.8;
-let zoomTX=0.5,zoomTY=0.5;            // target titik fokus (0..1)
-let zoomX=0.5,zoomY=0.5,zoomZ=1;      // nilai tampil hasil lerp
-let zoomRaf=false;
+let zoomTX=0.5,zoomTY=0.5;            // target titik kursor video (koordinat kanvas 0..1, boleh di luar saat crop cover)
+let zoomX=0.5,zoomY=0.5,zoomZ=1;      // nilai tampil hasil smoothing
+let zoomVX=0,zoomVY=0,zoomTargetAt=0; // kecepatan kursor (unit kanvas/detik) untuk prediksi antar-deteksi
+let zoomRaf=false,zoomLastStepAt=0;
 let punchUntil=0,punchCooldownUntil=0; // kursor video klik/berhenti: zoom penuh
-const clamp01=v=>Math.min(1,Math.max(0,v));
 const zoomTargetZ=()=>!zoomOn?1:(Date.now()<punchUntil?3:zoomLevel);
-function zoomClampTarget(){
-  const half=0.5/Math.max(1,zoomTargetZ());
-  zoomTX=Math.min(1-half,Math.max(half,zoomTX));
-  zoomTY=Math.min(1-half,Math.max(half,zoomTY));
+/* Pemetaan inti: titik kursor (x,y) SELALU dipetakan persis ke pusat kanvas.
+   Tidak ada clamp tepi — bila kursor dekat tepi, area di luar video tampil
+   sebagai background hitam, kursor tetap tepat di tengah. */
+function zoomPointToCanvas(px,py,fx,fy,z,w,h){
+  return {x:w/2+(px-fx*w)*z,y:h/2+(py-fy*h)*z};
 }
 function zoomStep(){
-  zoomClampTarget();
-  const tz=zoomTargetZ(),k=0.12;
-  zoomX+=(zoomTX-zoomX)*k;zoomY+=(zoomTY-zoomY)*k;zoomZ+=(tz-zoomZ)*k;
-  if(Math.abs(tz-zoomZ)<0.002&&Math.abs(zoomTX-zoomX)<0.001&&Math.abs(zoomTY-zoomY)<0.001){
-    zoomX=zoomTX;zoomY=zoomTY;zoomZ=tz;return false;
+  const now=performance.now();
+  const dt=zoomLastStepAt?Math.min(100,Math.max(1,now-zoomLastStepAt)):16.7;
+  zoomLastStepAt=now;
+  // prediksi posisi kursor dari kecepatan terakhir (maks 90ms) agar tidak lag
+  const ahead=zoomOn?Math.min(0.09,Math.max(0,(now-zoomTargetAt)/1000)):0;
+  const tx=zoomTX+zoomVX*ahead,ty=zoomTY+zoomVY*ahead;
+  const tz=zoomTargetZ();
+  // smoothing berbasis waktu: responsif (tau 40ms) tapi tetap halus;
+  // lompatan jauh dikejar lebih cepat supaya kursor tidak tertinggal.
+  const dist=Math.hypot(tx-zoomX,ty-zoomY);
+  const tau=dist>0.3?18:dist>0.08?28:42;
+  const k=1-Math.exp(-dt/tau),kz=1-Math.exp(-dt/90);
+  zoomX+=(tx-zoomX)*k;zoomY+=(ty-zoomY)*k;zoomZ+=(tz-zoomZ)*kz;
+  if(Math.abs(tz-zoomZ)<0.002&&Math.abs(tx-zoomX)<0.0004&&Math.abs(ty-zoomY)<0.0004){
+    zoomX=tx;zoomY=ty;zoomZ=tz;return false;
   }
   return true;
 }
@@ -287,11 +298,11 @@ const detCanvas=document.createElement("canvas"),detCtx=detCanvas.getContext("2d
 let detPrevGray=null,detLastAt=0,detLastVideoTime=-1,detLastPos=null,detLastSeenAt=0;
 let detStableSince=0,detMovedAt=0,detStatus="";
 function setZoomStatus(t){if(t!==detStatus){detStatus=t;$("zoomStatus").textContent=t}}
-function resetCursorTrack(){detPrevGray=null;detLastPos=null;detStableSince=0;detMovedAt=0;detLastVideoTime=-1}
+function resetCursorTrack(){detPrevGray=null;detLastPos=null;detStableSince=0;detMovedAt=0;detLastVideoTime=-1;zoomVX=0;zoomVY=0}
 function detectVideoCursor(v){
   if(!v||v.type!=="video"||!v.el||!v.el.videoWidth){setZoomStatus("kursor video: tidak ada video");return}
   const now=performance.now(),vt=v.el.currentTime;
-  if(now-detLastAt<70&&Math.abs(vt-detLastVideoTime)<0.04)return;
+  if(now-detLastAt<33&&Math.abs(vt-detLastVideoTime)<0.02)return;
   detLastAt=now;
   if(Math.abs(vt-detLastVideoTime)>0.6)resetCursorTrack(); // seek/lompat
   detLastVideoTime=vt;
@@ -370,7 +381,7 @@ function detectVideoCursor(v){
   }
   detPrevGray=gray;
   if(!best||best.score<1.7){
-    if(now-detLastSeenAt>1200){zoomTX=0.5;zoomTY=0.5;setZoomStatus("kursor video: tidak terdeteksi")}
+    if(now-detLastSeenAt>1200){zoomTX=0.5;zoomTY=0.5;zoomVX=0;zoomVY=0;zoomTargetAt=now;setZoomStatus("kursor video: tidak terdeteksi")}
     return;
   }
   detLastSeenAt=now;
@@ -378,11 +389,24 @@ function detectVideoCursor(v){
   if(moved>14*u){detMovedAt=now;detStableSince=now}
   else if(!detStableSince)detStableSince=now;
   detLastPos={x:best.x,y:best.y};
-  // petakan posisi sumber -> kanvas (perhitungkan crop drawCover)
+  // petakan posisi sumber -> kanvas (perhitungkan crop drawCover).
+  // Sengaja TIDAK di-clamp ke 0..1: titik kursor harus persis di tengah
+  // kanvas walau dekat/di luar tepi crop; sisanya background hitam.
   const vw=v.el.videoWidth,vh=v.el.videoHeight;
   const s=Math.max(canvas.width/vw,canvas.height/vh),dw=vw*s,dh=vh*s;
-  zoomTX=clamp01(((canvas.width-dw)/2+(best.x/W)*dw)/canvas.width);
-  zoomTY=clamp01(((canvas.height-dh)/2+(best.y/H)*dh)/canvas.height);
+  const nx=((canvas.width-dw)/2+(best.x/W)*dw)/canvas.width;
+  const ny=((canvas.height-dh)/2+(best.y/H)*dh)/canvas.height;
+  if(zoomTargetAt&&now>zoomTargetAt){
+    const dts=(now-zoomTargetAt)/1000;
+    if(dts>0.005&&dts<0.5){
+      const vx=(nx-zoomTX)/dts,vy=(ny-zoomTY)/dts;
+      // kecepatan dihaluskan + dibatasi agar prediksi tidak liar
+      zoomVX=Math.max(-2.5,Math.min(2.5,zoomVX*0.45+vx*0.55));
+      zoomVY=Math.max(-2.5,Math.min(2.5,zoomVY*0.45+vy*0.55));
+      if(Math.hypot(nx-zoomTX,ny-zoomTY)<0.002){zoomVX*=0.4;zoomVY*=0.4}
+    }
+  }
+  zoomTX=nx;zoomTY=ny;zoomTargetAt=now;
   setZoomStatus("kursor video: terdeteksi");
   // klik: kursor berhenti sesudah bergerak, atau UI berubah di titiknya
   const stableMs=now-detStableSince;
@@ -536,7 +560,9 @@ function draw(){
   const zoomMoving=zoomStep();
   ctx.save();
   if(zoomZ>1.001){
-    ctx.translate(zoomX*canvas.width,zoomY*canvas.height);
+    // titik kursor video (zoomX,zoomY) dipetakan PERSIS ke pusat kanvas,
+    // tanpa clamp tepi; area di luar video = background hitam di belakang.
+    ctx.translate(canvas.width/2,canvas.height/2);
     ctx.scale(zoomZ,zoomZ);
     ctx.translate(-zoomX*canvas.width,-zoomY*canvas.height);
   }
@@ -550,9 +576,9 @@ function draw(){
     ctx.filter=((v.filter&&v.filter!=="none")?v.filter+" ":"")+gradeFilter(v);
     try{drawCover(v.el)}catch(e){}
     ctx.filter="none";ctx.restore();
-    if(v.grade.temp){ctx.fillStyle=v.grade.temp>0?"rgba(255,140,0,"+(v.grade.temp*0.14)+")":"rgba(60,120,255,"+(-v.grade.temp*0.14)+")";ctx.fillRect(0,0,canvas.width,canvas.height)}
+    if(v.grade.temp){ctx.fillStyle=v.grade.temp>0?"rgba(255,140,0,"+(v.grade.temp*0.14)+")":"rgba(60,120,255,"+(-v.grade.temp*0.14)+")";ctx.fillRect(-canvas.width,-canvas.height,canvas.width*3,canvas.height*3)}
     if(v.grade.vig){const gr=ctx.createRadialGradient(canvas.width/2,canvas.height/2,Math.min(canvas.width,canvas.height)*0.35,canvas.width/2,canvas.height/2,Math.max(canvas.width,canvas.height)*0.75);
-      gr.addColorStop(0,"rgba(0,0,0,0)");gr.addColorStop(1,"rgba(0,0,0,"+(v.grade.vig*0.75)+")");ctx.fillStyle=gr;ctx.fillRect(0,0,canvas.width,canvas.height)}
+      gr.addColorStop(0,"rgba(0,0,0,0)");gr.addColorStop(1,"rgba(0,0,0,"+(v.grade.vig*0.75)+")");ctx.fillStyle=gr;ctx.fillRect(-canvas.width,-canvas.height,canvas.width*3,canvas.height*3)}
   }
   else{ctx.fillStyle="#5b6b80";ctx.font="600 "+Math.round(canvas.width/28)+"px system-ui";ctx.textAlign="center";ctx.fillText(clips.length?"(tidak ada video di posisi ini)":"Impor video untuk mulai",canvas.width/2,canvas.height/2)}
   // overlay multi-track
