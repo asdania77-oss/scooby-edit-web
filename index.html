@@ -224,8 +224,9 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
     <input type="file" id="srtInput" accept=".srt,text/plain" hidden>
     <p class="note" data-i18n="mediaNote">Impor video, foto, audio, atau subtitle .srt. Klip visual bisa dijadikan overlay dari panel kanan.</p>
     <h2 data-i18n="project">Proyek</h2>
-    <p class="note" id="autosaveInfo">Autosave aktif (localStorage).</p>
+    <p class="note" id="autosaveInfo">Autosave aktif (IndexedDB): media asli + semua settingan tersimpan otomatis di browser ini, jadi proyek tidak hilang walau halaman di-refresh atau browser ditutup.</p>
     <div class="row"><button id="btnRestore">Pulihkan Autosave</button></div>
+    <div class="row" style="margin-top:6px"><button id="btnNewProj">🆕 Proyek Baru</button><button id="btnDelSave" class="danger">🗑 Hapus Simpanan</button></div>
   </aside>
   <div class="resizer" data-resize="left" title="Seret untuk mengubah lebar panel kiri"></div>
   <div class="stagewrap">
@@ -527,12 +528,12 @@ $("zoomFollow").onchange=e=>{
   zoomOn=e.target.checked;
   if(!zoomOn){zoomTX=0.5;zoomTY=0.5;punchUntil=0;resetCursorTrack();setZoomStatus("")}
   status(zoomOn?"Zoom ikuti kursor video nyala — zoom mengikuti panah kursor di dalam video rekaman layar.":"Zoom ikuti kursor video mati.");
-  scheduleZoomDraw();draw();
+  scheduleZoomDraw();draw();autosave();
 };
 $("zoomLevel").oninput=e=>{
   zoomLevel=+e.target.value;
   $("zoomLevelVal").textContent=zoomLevel.toFixed(1)+"×";
-  scheduleZoomDraw();
+  scheduleZoomDraw();autosave();
 };
 const dur=c=>(c.trimEnd-c.trimStart)/c.speed;
 const totalDur=()=>clips.reduce((m,c)=>Math.max(m,c.start+dur(c)),0);
@@ -600,7 +601,7 @@ function updatePlayheadUI(){
 $("zoom").oninput=e=>{pxPerSec=+e.target.value;renderTimeline()};
 $("ruler").addEventListener("pointerdown",e=>{
   const r=$("timeline").getBoundingClientRect();
-  playhead=Math.max(0,(e.clientX-r.left)/pxPerSec);seekAll();draw();updatePlayheadUI();
+  playhead=Math.max(0,(e.clientX-r.left)/pxPerSec);seekAll();draw();updatePlayheadUI();autosave();
 });
 function startDrag(ev,c,el){
   ev.preventDefault();selId=c.id;syncPanel();
@@ -644,14 +645,14 @@ function syncPanel(){
   $("textEdit").hidden=c.type!=="text"&&c.type!=="subtitle";
   if(c.type==="text"||c.type==="subtitle"){$("textContent").value=c.text;$("textSize").value=c.size;$("textY").value=c.y;$("textColor").value=c.color}
 }
-$("filter").onchange=e=>{const c=sel();if(c){c.filter=e.target.value;draw()}};
+$("filter").onchange=e=>{const c=sel();if(c){c.filter=e.target.value;draw();autosave()}};
 $("speed").oninput=e=>{const c=sel();if(!c)return;c.speed=+e.target.value;$("speedVal").textContent=c.speed.toFixed(2)+"×";renderTimeline();draw()};
-$("volume").oninput=e=>{const c=sel();if(!c)return;c.volume=+e.target.value;$("volVal").textContent=Math.round(c.volume*100)+"%";if(c.el)c.el.volume=Math.min(1,c.volume)};
+$("volume").oninput=e=>{const c=sel();if(!c)return;c.volume=+e.target.value;$("volVal").textContent=Math.round(c.volume*100)+"%";if(c.el)c.el.volume=Math.min(1,c.volume);autosave()};
 $("textContent").oninput=e=>{const c=sel();if(c&&(c.type==="text"||c.type==="subtitle")){c.text=e.target.value;c.name=e.target.value;if(c.type==="subtitle"&&editingSubId===c.id)$("subText").value=c.text;renderTimeline();draw()}};
-$("textSize").oninput=e=>{const c=sel();if(c){c.size=+e.target.value;draw()}};
-$("textY").oninput=e=>{const c=sel();if(c){c.y=+e.target.value;draw()}};
-$("textColor").oninput=e=>{const c=sel();if(c){c.color=e.target.value;draw()}};
-$("ratio").onchange=e=>{const[w,h]=e.target.value.split("x").map(Number);canvas.width=w;canvas.height=h;draw()};
+$("textSize").oninput=e=>{const c=sel();if(c){c.size=+e.target.value;draw();autosave()}};
+$("textY").oninput=e=>{const c=sel();if(c){c.y=+e.target.value;draw();autosave()}};
+$("textColor").oninput=e=>{const c=sel();if(c){c.color=e.target.value;draw();autosave()}};
+$("ratio").onchange=e=>{const[w,h]=e.target.value.split("x").map(Number);canvas.width=w;canvas.height=h;draw();autosave()};
 
 /* ---------- gambar & putar ---------- */
 function activeAt(t,type){return clips.filter(c=>(type?c.type===type:c.type!=="audio"&&c.type!=="text"&&c.type!=="subtitle"&&!c.overlay)&&t>=c.start&&t<c.start+dur(c)).sort((a,b)=>b.start-a.start)[0]}
@@ -745,10 +746,10 @@ function setPlaying(p){
   playing=p;$("btnPlay").textContent=p?"⏸ Jeda":"▶ Putar";
   syncMedia();
   if(p){lastTs=performance.now();requestAnimationFrame(loop)}
-  draw();updatePlayheadUI();
+  draw();updatePlayheadUI();if(!p)autosave();
 }
 $("btnPlay").onclick=()=>setPlaying(!playing);
-$("btnStop").onclick=()=>{playhead=0;seekAll();draw();updatePlayheadUI()};
+$("btnStop").onclick=()=>{playhead=0;seekAll();draw();updatePlayheadUI();autosave()};
 
 /* ---------- ekspor ---------- */
 let recorder=null,chunks=[],audioCtx=null,audioDest=null;
@@ -1697,34 +1698,209 @@ $("template").onchange=e=>{
   mk(conf[1],0,18,64);mk(conf[2],Math.max(0,totalDur()-3),88,44);
   renderTimeline();draw();status("Template diterapkan.");autosave();e.target.value="";closeTopMenu();
 };
-/* simpan / buka / autosave proyek (metadata; media diimpor ulang dengan nama sama) */
-function projectJSON(){
+/* simpan / buka / autosave proyek.
+   Autosave utama di IndexedDB: media asli (File/Blob) + semua settingan
+   klip/teks/subtitle/filter/efek/zoom/rasio/playhead tersimpan otomatis,
+   jadi proyek pulih penuh sesudah refresh/browser ditutup tanpa impor ulang.
+   Berkas proyek JSON (menu ⋮) tetap metadata saja tanpa media. */
+let persistReady=false,autosavePaused=false,restoringProject=false;
+function clipMeta(c,mediaIndex){
+  const o={...ensureClip({...c})};
+  delete o.el;delete o.url;delete o.file;delete o._srcNode;delete o._chromaCache;delete o._stab;
+  if(mediaIndex!=null)o.mediaIndex=mediaIndex;else delete o.mediaIndex;
+  return o;
+}
+function projectState(withMedia){
   const luts={};
   for(const c of clips)if(c.lutId&&lutStore.has(c.lutId)){
     const l=lutStore.get(c.lutId);
     luts[c.lutId]={name:l.name,size:l.size,data:b64encode(l.data)};
   }
-  return JSON.stringify({app:"SCOOBY EDIT Web",version:2,ratio:$("ratio").value,zoomOn,zoomLevel,luts,
-    clips:clips.map(c=>{const o={...ensureClip({...c})};delete o.el;delete o.url;delete o.file;delete o._srcNode;return o})},null,2);
+  const media=[],mediaIdx=new Map();
+  const clipList=clips.map(c=>{
+    let mi=null;
+    if(withMedia&&c.file instanceof Blob){
+      if(!mediaIdx.has(c.file)){mediaIdx.set(c.file,media.length);media.push(c.file)}
+      mi=mediaIdx.get(c.file);
+    }
+    return clipMeta(c,mi);
+  });
+  const st={app:"SCOOBY EDIT Web",version:3,savedAt:Date.now(),
+    ratio:$("ratio").value,zoomOn,zoomLevel,pxPerSec,playhead,selId,
+    lang:$("lang").value,autoSubMode:$("autoSubMode").value,whisperModel:$("whisperModel").value,
+    exportQ:$("exportQ").value,exportRes:$("exportRes").value,exportFps:$("exportFps").value,
+    luts,clips:clipList};
+  if(withMedia)st.media=media;
+  return st;
+}
+function projectJSON(){return JSON.stringify(projectState(false),null,2)}
+function attachMedia(c,blob){
+  c.file=blob;c.url=URL.createObjectURL(blob);
+  if(c.type==="image"){
+    const img=new Image();
+    img.onload=()=>{c.el=img;renderTimeline();draw()};
+    img.onerror=()=>status("Browser tidak bisa membaca foto ini: "+c.name);
+    img.src=c.url;return;
+  }
+  const el=document.createElement(c.type);
+  el.src=c.url;el.preload="auto";el.playsInline=true;c.el=el;
+  el.onloadedmetadata=()=>{renderTimeline();seekAll();draw()};
+  el.onerror=()=>status("Browser tidak bisa membaca berkas ini: "+c.name);
+}
+function applyProject(pr){
+  if(!pr||!Array.isArray(pr.clips))throw new Error("format");
+  restoringProject=true;
+  try{
+    if(playing)setPlaying(false);
+    for(const c of clips){if(c.el&&c.el.pause)c.el.pause();if(c.url)URL.revokeObjectURL(c.url)}
+    if(pr.luts)for(const[id,l]of Object.entries(pr.luts)){
+      try{lutStore.set(id,{name:l.name||"LUT .cube",size:l.size,data:b64decode(l.data)})}catch(e){}
+    }
+    glLutId=null;
+    const media=Array.isArray(pr.media)?pr.media:[];
+    clips=pr.clips.map(raw=>{
+      const c=ensureClip({...raw,el:null,url:null,file:null});
+      const blob=(raw.mediaIndex!=null&&media[raw.mediaIndex] instanceof Blob)?media[raw.mediaIndex]
+        :(raw.media instanceof Blob?raw.media:null);
+      delete c.mediaIndex;delete c.media;
+      if(blob&&["video","image","audio"].includes(c.type))attachMedia(c,blob);
+      return c;
+    });
+    uid=clips.reduce((m,c)=>Math.max(m,(+c.id||0)+1),1);
+    if(pr.ratio){$("ratio").value=pr.ratio;const[w,h]=pr.ratio.split("x").map(Number);if(w&&h){canvas.width=w;canvas.height=h}}
+    if(pr.pxPerSec){pxPerSec=+pr.pxPerSec;$("zoom").value=pxPerSec}
+    zoomOn=!!pr.zoomOn;$("zoomFollow").checked=zoomOn;
+    if(pr.zoomLevel){zoomLevel=+pr.zoomLevel;$("zoomLevel").value=zoomLevel;$("zoomLevelVal").textContent=zoomLevel.toFixed(1)+"×"}
+    if(!zoomOn){zoomTX=0.5;zoomTY=0.5;zoomX=0.5;zoomY=0.5;zoomZ=1;punchUntil=0;resetCursorTrack();setZoomStatus("")}
+    if(pr.lang&&pr.lang!==$("lang").value){$("lang").value=pr.lang;$("lang").dispatchEvent(new Event("change"))}
+    if(pr.autoSubMode)$("autoSubMode").value=pr.autoSubMode;
+    if(pr.whisperModel)$("whisperModel").value=pr.whisperModel;
+    if(typeof updateAutoSubUI==="function")updateAutoSubUI();
+    if(pr.exportQ)$("exportQ").value=pr.exportQ;
+    if(pr.exportRes!=null)$("exportRes").value=pr.exportRes;
+    if(pr.exportFps)$("exportFps").value=pr.exportFps;
+    selId=clips.some(c=>c.id===pr.selId)?pr.selId:(clips.length?clips[0].id:null);
+    playhead=Math.max(0,Math.min(+pr.playhead||0,totalDur()));
+    renderTimeline();syncPanel();seekAll();updatePlayheadUI();draw();
+  }finally{restoringProject=false}
+  const missing=clips.filter(c=>["video","image","audio"].includes(c.type)&&!c.file).map(c=>c.name);
+  return missing;
 }
 function loadProject(txt){
-  const pr=JSON.parse(txt);if(!pr||!Array.isArray(pr.clips))throw new Error("format");
-  if(pr.luts)for(const[id,l]of Object.entries(pr.luts)){
-    try{lutStore.set(id,{name:l.name||"LUT .cube",size:l.size,data:b64decode(l.data)})}catch(e){}
-  }
-  glLutId=null;
-  clips=pr.clips.map(c=>ensureClip({...c,id:uid++,el:null,url:null}));
-  if(pr.ratio){$("ratio").value=pr.ratio;$("ratio").dispatchEvent(new Event("change"))}
-  selId=clips.length?clips[0].id:null;playhead=0;
-  renderTimeline();syncPanel();draw();
-  const missing=clips.filter(c=>["video","image","audio"].includes(c.type)).map(c=>c.name);
-  status("Proyek dibuka."+(missing.length?" Impor ulang media ini agar tampil: "+[...new Set(missing)].join(", "):""));
+  const missing=applyProject(JSON.parse(txt));
+  status("Proyek dibuka."+(missing.length?" Impor ulang media ini agar tampil: "+[...new Set(missing)].join(", "):" Media ikut pulih, tidak perlu impor ulang."));
 }
-let autosaveTimer=null;
-function autosave(){clearTimeout(autosaveTimer);autosaveTimer=setTimeout(()=>{
-  try{localStorage.setItem("scooby-edit-autosave",projectJSON());
-  $("autosaveInfo").textContent="Autosave tersimpan "+new Date().toLocaleTimeString()+"."}catch(e){}
-},600)}
+/* --- IndexedDB --- */
+const IDB_NAME="scooby-edit-db",IDB_STORE="kv",IDB_KEY="current-project";
+let idbPromise=null;
+function idbOpen(){
+  if(!("indexedDB" in window))return Promise.reject(new Error("IndexedDB tidak tersedia"));
+  if(!idbPromise)idbPromise=new Promise((resolve,reject)=>{
+    const req=indexedDB.open(IDB_NAME,1);
+    req.onupgradeneeded=()=>{req.result.createObjectStore(IDB_STORE)};
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error||new Error("IndexedDB gagal dibuka"));
+  });
+  return idbPromise;
+}
+async function idbOp(mode,fn){
+  const db=await idbOpen();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(IDB_STORE,mode);
+    const req=fn(tx.objectStore(IDB_STORE));
+    tx.oncomplete=()=>resolve(req?req.result:undefined);
+    tx.onerror=()=>reject(tx.error||new Error("IndexedDB gagal"));
+    tx.onabort=()=>reject(tx.error||new Error("IndexedDB dibatalkan"));
+  });
+}
+const idbGet=()=>idbOp("readonly",st=>st.get(IDB_KEY));
+const idbPut=v=>idbOp("readwrite",st=>st.put(v,IDB_KEY));
+const idbDel=()=>idbOp("readwrite",st=>st.delete(IDB_KEY));
+let autosaveTimer=null,saveInFlight=false,saveQueued=false;
+async function saveNow(){
+  if(!persistReady||restoringProject)return;
+  if(saveInFlight){saveQueued=true;return}
+  saveInFlight=true;
+  try{
+    const st=projectState(true);
+    await idbPut(st);
+    try{localStorage.setItem("scooby-edit-autosave",projectJSON())}catch(e){}
+    const nMedia=st.media.length;
+    $("autosaveInfo").textContent="Autosave tersimpan "+new Date().toLocaleTimeString()+" (IndexedDB"+(nMedia?", "+nMedia+" berkas media ikut tersimpan":"")+") — aman walau di-refresh.";
+  }catch(e){
+    // IndexedDB penuh/gagal: metadata tetap disimpan agar settingan tidak hilang
+    try{localStorage.setItem("scooby-edit-autosave",projectJSON());
+      $("autosaveInfo").textContent="Autosave media gagal ("+(e&&e.name==="QuotaExceededError"?"penyimpanan browser penuh":(e&&e.message)||"IndexedDB error")+"); settingan tetap tersimpan, media mungkin perlu diimpor ulang.";
+    }catch(e2){$("autosaveInfo").textContent="Autosave gagal: penyimpanan browser penuh/tidak tersedia."}
+  }finally{
+    saveInFlight=false;
+    if(saveQueued){saveQueued=false;saveNow()}
+  }
+}
+function autosave(){
+  if(!persistReady||restoringProject)return;
+  if(autosavePaused)autosavePaused=false; // perubahan berikutnya menyalakan autosave lagi
+  clearTimeout(autosaveTimer);
+  autosaveTimer=setTimeout(saveNow,500);
+}
+addEventListener("pagehide",()=>{if(persistReady&&!autosavePaused){clearTimeout(autosaveTimer);saveNow()}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&persistReady&&!autosavePaused){clearTimeout(autosaveTimer);saveNow()}});
+for(const id of["exportQ","exportRes","exportFps","lang","autoSubMode","whisperModel"])
+  $(id).addEventListener("change",()=>autosave());
+async function restoreAutosave(manual){
+  try{
+    const st=await idbGet();
+    if(st&&Array.isArray(st.clips)&&(st.clips.length||manual)){
+      const missing=applyProject(st);
+      $("autosaveInfo").textContent="Proyek pulih dari autosave IndexedDB"+(st.savedAt?" ("+new Date(st.savedAt).toLocaleString()+")":"")+" — media dan settingan kembali tanpa impor ulang.";
+      status("Proyek terakhir dipulihkan."+(missing.length?" Media belum ada: "+[...new Set(missing)].join(", "):""));
+      return true;
+    }
+  }catch(e){/* lanjut ke localStorage lama */}
+  const t=localStorage.getItem("scooby-edit-autosave");
+  if(t){
+    try{
+      const pr=JSON.parse(t);
+      if(pr&&Array.isArray(pr.clips)&&(pr.clips.length||manual)){
+        const missing=applyProject(pr);
+        status("Autosave lama dipulihkan."+(missing.length?" Impor ulang media: "+[...new Set(missing)].join(", "):""));
+        return true;
+      }
+    }catch(e){if(manual)status("Autosave tidak valid.")}
+  }
+  if(manual)status("Belum ada autosave.");
+  return false;
+}
+$("btnRestore").onclick=async()=>{autosavePaused=false;await restoreAutosave(true);persistReady=true;autosave()};
+$("btnNewProj").onclick=async()=>{
+  if(clips.length&&!confirm("Mulai proyek baru? Proyek yang sedang dikerjakan dan simpanannya akan dihapus."))return;
+  if(playing)setPlaying(false);
+  for(const c of clips){if(c.el&&c.el.pause)c.el.pause();if(c.url)URL.revokeObjectURL(c.url)}
+  clips=[];selId=null;playhead=0;closeSubtitleEditor();
+  autosavePaused=false;persistReady=true;
+  try{await idbDel()}catch(e){}
+  try{localStorage.removeItem("scooby-edit-autosave")}catch(e){}
+  renderTimeline();syncPanel();draw();updatePlayheadUI();
+  $("autosaveInfo").textContent="Proyek baru. Autosave IndexedDB aktif untuk proyek ini.";
+  status("Proyek baru dimulai; simpanan lama dihapus.");
+  autosave();
+};
+$("btnDelSave").onclick=async()=>{
+  if(!confirm("Hapus simpanan autosave? Proyek di layar tetap ada, tetapi sesudah refresh tidak akan pulih. Autosave menyala lagi saat kamu mengubah sesuatu."))return;
+  clearTimeout(autosaveTimer);autosavePaused=true;
+  try{await idbDel()}catch(e){}
+  try{localStorage.removeItem("scooby-edit-autosave")}catch(e){}
+  $("autosaveInfo").textContent="Simpanan autosave dihapus. Autosave menyala lagi saat ada perubahan berikutnya.";
+  status("Simpanan autosave dihapus.");
+};
+/* pulihkan otomatis saat halaman dibuka; autosave baru aktif sesudahnya
+   agar proyek kosong awal tidak menimpa simpanan */
+(async()=>{
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+  await restoreAutosave(false);
+  persistReady=true;
+  if(!autosavePaused)autosave();
+})();
 /* menu titik tiga pojok atas */
 function closeTopMenu(){$("topMenu").classList.remove("open");$("btnMenu").setAttribute("aria-expanded","false")}
 $("btnMenu").onclick=e=>{e.stopPropagation();const open=$("topMenu").classList.toggle("open");$("btnMenu").setAttribute("aria-expanded",open?"true":"false")};
@@ -1735,8 +1911,6 @@ $("btnSaveProj").onclick=()=>{closeTopMenu();const a=document.createElement("a")
   a.download="scooby-edit-proyek.json";document.body.appendChild(a);a.click();a.remove();status("Proyek disimpan (JSON).")};
 $("btnOpenProj").onclick=()=>{closeTopMenu();$("projInput").click()};
 $("projInput").onchange=e=>{const f=e.target.files[0];if(f)f.text().then(t=>{try{loadProject(t)}catch(err){status("Berkas proyek tidak valid.")}});e.target.value=""};
-$("btnRestore").onclick=()=>{const t=localStorage.getItem("scooby-edit-autosave");
-  if(t){try{loadProject(t)}catch(e){status("Autosave tidak valid.")}}else status("Belum ada autosave.")};
 /* semua panel bisa di-resize: kiri, kanan, pratinjau, timeline */
 (function(){
   const wb=$("workbench"),root=document.documentElement;
