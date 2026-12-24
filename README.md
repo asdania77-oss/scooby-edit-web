@@ -33,7 +33,7 @@ Editor video di browser oleh **Duha / DWDA** (Lombok Timur). Satu file `index.ht
 
 ## Tampilan desktop & fitur profesional
 
-Layout utama **desktop**: toolbar atas (bahasa ID/EN, template, simpan/buka proyek), panel kiri Media, pratinjau tengah besar, panel kanan Properti, timeline lebar di bawah. Panel kiri/kanan bisa di-resize dengan menyeret pembatasnya, timeline bisa ditarik tingginya. Di layar kecil layout menyusut bertumpuk, tetapi prioritasnya desktop.
+Layout utama **desktop**: toolbar atas ramping dengan satu tombol kecil titik tiga (⋮) di pojok kanan atas — klik untuk membuka menu bahasa ID/EN, template, dan simpan/buka proyek — panel kiri Media, pratinjau tengah besar, panel kanan Properti, timeline lebar di bawah. Semua panel bisa di-resize: seret handle ⋮ di antara panel kiri/pratinjau/panel kanan untuk lebarnya, handle ⋯ di bawah pratinjau untuk tinggi pratinjau, dan handle ⋯ di atas timeline untuk tinggi timeline; isi menyesuaikan tetap di dalam frame dan ukuran tersimpan di browser. Di layar kecil layout menyusut bertumpuk, tetapi prioritasnya desktop.
 
 - **Multi-track**: Video/Foto, Overlay, Audio, Teks, Subtitle. Klip visual dijadikan overlay lewat panel kanan (posisi X/Y, skala, opasitas).
 - **Keyframe** posisi/skala/opasitas untuk teks & overlay: atur nilai, ketuk "Keyframe di Playhead", ulangi di waktu lain — nilai diinterpolasi halus.

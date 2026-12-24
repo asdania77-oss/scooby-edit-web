@@ -14,20 +14,27 @@ header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:lin
 h1{font-size:17px;margin:0;letter-spacing:.5px}h1 span{color:var(--acc)}
 .sub{font-size:11px;color:var(--mut)}
 main{max-width:none;margin:0 auto;padding:8px}
-.workbench{display:grid;grid-template-columns:250px 6px 1fr 6px 300px;gap:0;align-items:stretch;min-height:56vh}
-.resizer{cursor:col-resize;background:transparent;border-radius:3px}
-.resizer:hover{background:var(--acc)}
-.sidepanel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;overflow-y:auto;max-height:calc(100vh - 210px)}
+.workbench{display:grid;grid-template-columns:250px 10px minmax(300px,1fr) 10px 300px;gap:0;align-items:stretch}
+.resizer{cursor:col-resize;border-radius:5px;position:relative;touch-action:none;min-height:120px}
+.resizer::after{content:"⋮";position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:18px}
+.resizer:hover,.resizer.drag{background:var(--acc)}.resizer:hover::after,.resizer.drag::after{color:#1a0e00}
+.hresizer{height:12px;cursor:row-resize;border-radius:6px;position:relative;touch-action:none;margin:2px 0}
+.hresizer::after{content:"⋯";position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:16px;line-height:1}
+.hresizer:hover,.hresizer.drag{background:var(--acc)}.hresizer:hover::after,.hresizer.drag::after{color:#1a0e00}
+.sidepanel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;overflow-y:auto;overflow-x:hidden;min-width:0;height:100%}
 .sidepanel h2{font-size:12px;margin:12px 0 8px;text-transform:uppercase;letter-spacing:1px;color:var(--mut)}
 .sidepanel h2:first-child{margin-top:0}
-.stagewrap{min-width:0;padding:0 6px}
-.timelinebar{margin-top:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;resize:vertical;overflow:auto;min-height:190px}
-.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.toolbar button,.toolbar select{min-height:38px;padding:7px 10px}
-canvas#view{max-height:calc(100vh - 300px)}
-@media(max-width:900px){.workbench{grid-template-columns:1fr}.resizer{display:none}.sidepanel{max-height:none}}
+.stagewrap{min-width:0;padding:0 2px;display:flex;flex-direction:column}
+.timelinebar{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;overflow:auto;min-height:150px;height:var(--tlH,300px)}
+.toolbar{position:relative;flex:0 0 auto}
+#btnMenu{width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;font-size:18px;line-height:1;display:grid;place-items:center}
+.menu{position:absolute;top:calc(100% + 8px);right:0;width:240px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;box-shadow:0 14px 36px rgba(0,0,0,.55);z-index:60;display:none;flex-direction:column;gap:8px}
+.menu.open{display:flex}
+.menu label{margin:2px 0 0}
+.menu button,.menu select{min-height:38px;padding:7px 10px;width:100%;text-align:left}
+@media(max-width:900px){.workbench{grid-template-columns:1fr}.resizer{display:none}}
 .stage{background:#000;border:1px solid var(--line);border-radius:14px;overflow:hidden}
-canvas#view{display:block;width:100%;height:auto;max-height:52vh;object-fit:contain;background:#000;margin:0 auto}
+canvas#view{display:block;width:100%;height:var(--previewH,52vh);object-fit:contain;background:#000;margin:0 auto}
 .transport{display:flex;align-items:center;gap:8px;padding:8px;background:var(--panel);flex-wrap:wrap}
 button,select,input[type=text]{font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
 button{cursor:pointer;font-weight:600}button:active{transform:scale(.97)}
@@ -73,11 +80,16 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
   <div class="logo">🎬</div>
   <div style="flex:1"><h1>SCOOBY <span>EDIT</span> Web</h1><div class="sub" data-i18n="sub">Editor video profesional di browser • oleh Duha / DWDA</div></div>
   <div class="toolbar">
-    <select id="lang" aria-label="Language"><option value="id">Bahasa Indonesia</option><option value="en">English</option></select>
-    <select id="template" aria-label="Template"><option value="">Template proyek…</option><option value="youtube">YouTube Landscape</option><option value="tiktok">TikTok / Reels Portrait</option><option value="umkm">Promo UMKM</option><option value="tutorial">Tutorial Rekaman Layar</option></select>
-    <button id="btnSaveProj">💾 Simpan Proyek</button>
-    <button id="btnOpenProj">📂 Buka Proyek</button>
-    <input type="file" id="projInput" accept=".json,application/json" hidden>
+    <button id="btnMenu" aria-label="Menu pengaturan" aria-haspopup="true" aria-expanded="false" title="Menu">⋮</button>
+    <div class="menu" id="topMenu" role="menu">
+      <label for="lang">Bahasa / Language</label>
+      <select id="lang" aria-label="Language"><option value="id">Bahasa Indonesia</option><option value="en">English</option></select>
+      <label for="template">Template proyek</label>
+      <select id="template" aria-label="Template"><option value="">Template proyek…</option><option value="youtube">YouTube Landscape</option><option value="tiktok">TikTok / Reels Portrait</option><option value="umkm">Promo UMKM</option><option value="tutorial">Tutorial Rekaman Layar</option></select>
+      <button id="btnSaveProj">💾 Simpan Proyek</button>
+      <button id="btnOpenProj">📂 Buka Proyek</button>
+      <input type="file" id="projInput" accept=".json,application/json" hidden>
+    </div>
   </div>
 </header>
 <main>
@@ -93,7 +105,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
     <p class="note" id="autosaveInfo">Autosave aktif (localStorage).</p>
     <div class="row"><button id="btnRestore">Pulihkan Autosave</button></div>
   </aside>
-  <div class="resizer" data-resize="left"></div>
+  <div class="resizer" data-resize="left" title="Seret untuk mengubah lebar panel kiri"></div>
   <div class="stagewrap">
   <div class="stage">
     <canvas id="view" width="1280" height="720"></canvas>
@@ -117,14 +129,15 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
       <span class="time" id="zoomStatus"></span>
     </div>
   </div>
-
+  <div class="hresizer" data-resize="preview" title="Seret untuk mengubah tinggi pratinjau"></div>
   </div>
-  <div class="resizer" data-resize="right"></div>
+  <div class="resizer" data-resize="right" title="Seret untuk mengubah lebar panel kanan"></div>
   <aside class="sidepanel" id="rightPanel">
     <div id="proPanel"></div>
   </aside>
  </div>
- <section class="timelinebar">
+ <div class="hresizer" data-resize="timeline" title="Seret untuk mengubah tinggi timeline"></div>
+ <section class="timelinebar" id="timelineBar">
       <h2 style="font-size:12px;margin:0 0 8px;text-transform:uppercase;letter-spacing:1px;color:var(--mut)">Timeline</h2>
       <div class="row">
         <button id="btnAdd" class="primary">＋ Impor Video / Foto / Audio</button>
@@ -793,7 +806,7 @@ $("template").onchange=e=>{
   if(v==="tutorial"){$("zoomFollow").checked=true;$("zoomFollow").dispatchEvent(new Event("change"))}
   const mk=(text,start,y,size)=>{const c=ensureClip({id:uid++,type:"text",name:text,text,start,trimStart:0,trimEnd:3,speed:1,volume:1,filter:"none",size,y,color:"#ffffff",el:null});c.trans={type:"fade",dur:0.5};clips.push(c)};
   mk(conf[1],0,18,64);mk(conf[2],Math.max(0,totalDur()-3),88,44);
-  renderTimeline();draw();status("Template diterapkan.");autosave();e.target.value="";
+  renderTimeline();draw();status("Template diterapkan.");autosave();e.target.value="";closeTopMenu();
 };
 /* simpan / buka / autosave proyek (metadata; media diimpor ulang dengan nama sama) */
 function projectJSON(){
@@ -814,23 +827,53 @@ function autosave(){clearTimeout(autosaveTimer);autosaveTimer=setTimeout(()=>{
   try{localStorage.setItem("scooby-edit-autosave",projectJSON());
   $("autosaveInfo").textContent="Autosave tersimpan "+new Date().toLocaleTimeString()+"."}catch(e){}
 },600)}
-$("btnSaveProj").onclick=()=>{const a=document.createElement("a");
+/* menu titik tiga pojok atas */
+function closeTopMenu(){$("topMenu").classList.remove("open");$("btnMenu").setAttribute("aria-expanded","false")}
+$("btnMenu").onclick=e=>{e.stopPropagation();const open=$("topMenu").classList.toggle("open");$("btnMenu").setAttribute("aria-expanded",open?"true":"false")};
+document.addEventListener("click",e=>{if(!$("topMenu").contains(e.target))closeTopMenu()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeTopMenu()});
+$("btnSaveProj").onclick=()=>{closeTopMenu();const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([projectJSON()],{type:"application/json"}));
   a.download="scooby-edit-proyek.json";document.body.appendChild(a);a.click();a.remove();status("Proyek disimpan (JSON).")};
-$("btnOpenProj").onclick=()=>$("projInput").click();
+$("btnOpenProj").onclick=()=>{closeTopMenu();$("projInput").click()};
 $("projInput").onchange=e=>{const f=e.target.files[0];if(f)f.text().then(t=>{try{loadProject(t)}catch(err){status("Berkas proyek tidak valid.")}});e.target.value=""};
 $("btnRestore").onclick=()=>{const t=localStorage.getItem("scooby-edit-autosave");
   if(t){try{loadProject(t)}catch(e){status("Autosave tidak valid.")}}else status("Belum ada autosave.")};
-/* panel resize desktop */
-document.querySelectorAll(".resizer").forEach(r=>{
-  r.addEventListener("pointerdown",e=>{e.preventDefault();const side=r.dataset.resize,x0=e.clientX;
-    const wb=$("workbench"),cols=getComputedStyle(wb).gridTemplateColumns.split(" ");
-    const lw=parseFloat(cols[0]),rw=parseFloat(cols[4]);
-    const move=ev=>{const dx=ev.clientX-x0;
-      wb.style.gridTemplateColumns=(side==="left"?Math.max(160,lw+dx):lw)+"px 6px 1fr 6px "+(side==="right"?Math.max(200,rw-dx):rw)+"px"};
-    const up=()=>{removeEventListener("pointermove",move);removeEventListener("pointerup",up)};
-    addEventListener("pointermove",move);addEventListener("pointerup",up)});
-});
+/* semua panel bisa di-resize: kiri, kanan, pratinjau, timeline */
+(function(){
+  const wb=$("workbench"),root=document.documentElement;
+  try{const s=JSON.parse(localStorage.getItem("scooby-edit-panels")||"{}");
+    if(s.cols)wb.style.gridTemplateColumns=s.cols;
+    if(s.previewH)root.style.setProperty("--previewH",s.previewH+"px");
+    if(s.tlH)root.style.setProperty("--tlH",s.tlH+"px");}catch(e){}
+  function savePanels(){try{localStorage.setItem("scooby-edit-panels",JSON.stringify({
+    cols:wb.style.gridTemplateColumns,
+    previewH:parseFloat(getComputedStyle(root).getPropertyValue("--previewH"))||"",
+    tlH:parseFloat(getComputedStyle(root).getPropertyValue("--tlH"))||""}))}catch(e){}}
+  function drag(el,onMove){el.addEventListener("pointerdown",e=>{e.preventDefault();el.classList.add("drag");
+    const x0=e.clientX,y0=e.clientY;
+    const move=ev=>onMove(ev.clientX-x0,ev.clientY-y0);
+    const up=()=>{el.classList.remove("drag");removeEventListener("pointermove",move);removeEventListener("pointerup",up);savePanels()};
+    addEventListener("pointermove",move);addEventListener("pointerup",up)})}
+  document.querySelectorAll(".resizer").forEach(r=>{
+    let lw=0,rw=0,total=0;
+    r.addEventListener("pointerdown",()=>{const cols=getComputedStyle(wb).gridTemplateColumns.split(" ");
+      lw=parseFloat(cols[0]);rw=parseFloat(cols[4]);total=wb.clientWidth});
+    drag(r,dx=>{const side=r.dataset.resize;
+      let nl=side==="left"?lw+dx:lw, nr=side==="right"?rw-dx:rw;
+      nl=Math.max(150,Math.min(nl,total-nr-340)); nr=Math.max(180,Math.min(nr,total-nl-340));
+      wb.style.gridTemplateColumns=nl+"px 10px minmax(300px,1fr) 10px "+nr+"px"});
+  });
+  document.querySelectorAll(".hresizer").forEach(r=>{
+    let h0=0;
+    r.addEventListener("pointerdown",()=>{h0=r.dataset.resize==="preview"?$("view").clientHeight:$("timelineBar").clientHeight});
+    drag(r,(dx,dy)=>{if(r.dataset.resize==="preview"){
+        root.style.setProperty("--previewH",Math.max(160,Math.min(innerHeight-220,h0+dy))+"px");
+      }else{
+        root.style.setProperty("--tlH",Math.max(150,Math.min(innerHeight-160,h0-dy))+"px");
+      }});
+  });
+})();
 /* multi-bahasa ID/EN (label utama) */
 const I18N={id:{sub:"Editor video profesional di browser • oleh Duha / DWDA",media:"Media",project:"Proyek",mediaNote:"Impor video, foto, audio, atau subtitle .srt. Klip visual bisa dijadikan overlay dari panel kanan."},
 en:{sub:"Professional video editor in your browser • by Duha / DWDA",media:"Media",project:"Project",mediaNote:"Import video, photos, audio, or .srt subtitles. Visual clips can become overlays from the right panel."}};
