@@ -296,10 +296,16 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
       <option value="onnx-community/whisper-tiny" selected>Tiny — ringan &amp; cepat</option>
       <option value="onnx-community/whisper-base">Base — lebih akurat, lebih besar</option>
     </select>
+    <label for="autoSubWords">Kata per balok subtitle (auto-potong)</label>
+    <select id="autoSubWords" title="Hasil Auto Subtitle dan impor .srt dipotong maksimal sejumlah kata ini per balok subtitle; kata berikutnya lanjut di balok baru">
+      <option value="3">3 kata per balok</option>
+      <option value="5" selected>5 kata per balok</option>
+      <option value="7">7 kata per balok</option>
+    </select>
     <div class="row" style="margin-top:6px"><button id="btnAutoSub" aria-pressed="false" title="Buat subtitle otomatis dari audio di dalam klip video/audio terpilih">🎬 Auto Subtitle dari Video</button></div>
     <progress id="autoSubProg" max="100" value="0" hidden></progress>
     <div id="autoSubLive" class="note" aria-live="polite"></div>
-    <p class="note" id="autoSubNote">Mode video membaca audio langsung dari berkas klip video/audio terpilih (bukan mikrofon) dan mengenalinya dengan Whisper yang berjalan di browser. Pertama kali perlu internet untuk mengunduh model Whisper sekali (Tiny ±40 MB, Base lebih besar); sesudah itu model tersimpan di cache browser. Audio tidak diunggah ke server. Hasil segmen ber-timestamp jadi klip subtitle di timeline dan bisa diklik untuk diedit teksnya.</p>
+    <p class="note" id="autoSubNote">Mode video membaca audio langsung dari berkas klip video/audio terpilih (bukan mikrofon) dan mengenalinya dengan Whisper yang berjalan di browser. Pertama kali perlu internet untuk mengunduh model Whisper sekali (Tiny ±40 MB, Base lebih besar); sesudah itu model tersimpan di cache browser. Audio tidak diunggah ke server. Hasil segmen ber-timestamp jadi klip subtitle di timeline, auto-potong maks 5 kata per balok (bisa diganti 3/5/7 di pilihan Kata per balok; kata berikutnya lanjut balok baru), dan bisa diklik untuk diedit teksnya.</p>
     <div class="row" style="margin-top:6px"><button id="btnSrt">Impor .srt</button></div>
     <input type="file" id="srtInput" accept=".srt,text/plain" hidden>
     <p class="note" data-i18n="mediaNote">Impor video, foto, audio, atau subtitle .srt. Klip visual bisa dijadikan overlay dari panel kanan.</p>
@@ -1708,6 +1714,31 @@ function addSubtitle(text,start,durS){
   const c=ensureClip({id:uid++,type:"subtitle",name:text||"Subtitle di sini",text:text||"Subtitle di sini",start:start==null?playhead:start,trimStart:0,trimEnd:durS||3,speed:1,volume:1,filter:"none",size:40,y:92,color:"#ffffff",el:null,...lastSubPreset()});
   clips.push(c);selId=c.id;renderTimeline();syncPanel();draw();autosave();return c;
 }
+/* Auto-potong subtitle: maksimal N kata per balok (pilihan 3/5/7,
+   bawaan 5); kata berikutnya lanjut di balok baru. Waktu balok dibagi
+   proporsional menurut jumlah kata di tiap balok, jadi balok terakhir
+   yang lebih sedikit kata tampil lebih singkat. Berlaku untuk hasil
+   Whisper, mikrofon, dan impor .srt. */
+function subWordsPerBlock(){
+  const v=parseInt(($("autoSubWords")||{}).value,10);
+  return [3,5,7].includes(v)?v:5;
+}
+function splitSubtitleWords(text,start,end){
+  const words=String(text||"").replace(/\s+/g," ").trim().split(" ").filter(Boolean);
+  if(!words.length)return[];
+  const max=subWordsPerBlock();
+  const t0=Math.max(0,+start||0);
+  const total=Math.max(0.3,(+end||0)-t0);
+  const out=[];let done=0;
+  for(let i=0;i<words.length;i+=max){
+    const w=words.slice(i,i+max);
+    const a=t0+total*done/words.length;
+    done+=w.length;
+    const b=t0+total*done/words.length;
+    out.push({text:w.join(" "),start:a,end:b});
+  }
+  return out;
+}
 $("btnSub").onclick=()=>{const c=addSubtitle();status("Subtitle ditambahkan — klik subtitle di pratinjau/timeline untuk mengedit teksnya.");openSubtitleEditor(c)};
 /* ---------- auto subtitle ----------
    Dua sumber:
@@ -1735,6 +1766,7 @@ function updateAutoSubUI(){
   b.setAttribute("aria-pressed",autoSubOn?"true":"false");
   $("autoSubMode").disabled=whisperBusy||autoSubOn;
   $("whisperModel").disabled=whisperBusy||autoSubOn||autoSubMode()==="mic";
+  $("autoSubWords").disabled=whisperBusy||autoSubOn;
 }
 $("autoSubMode").onchange=()=>{
   $("autoSubNote").textContent=autoSubMode()==="mic"
@@ -1759,9 +1791,11 @@ function finalizeAutoSubtitle(raw){
   const total=totalDur();
   if(total>0)start=Math.min(start,Math.max(0,total-0.5));
   start=Math.max(0,start);
-  const durS=Math.max(1.2,Math.min(7,Math.max(playhead-start,words*0.38)));
-  autoSubStart=null;autoSubCount++;
-  addSubtitle(text,start,durS);
+  const durS=Math.max(1.2,Math.min(Math.max(7,words*0.38),Math.max(playhead-start,words*0.38)));
+  autoSubStart=null;
+  const parts=splitSubtitleWords(text,start,start+durS);
+  for(const seg of parts)addSubtitle(seg.text,seg.start,Math.max(0.3,seg.end-seg.start));
+  autoSubCount+=parts.length;
   $("autoSubLive").textContent="🎙 "+text;
   status("Auto Subtitle: "+autoSubCount+" klip subtitle dibuat di timeline — klik klipnya untuk mengedit teks.");
 }
@@ -1913,21 +1947,11 @@ async function extractClipAudio(c){
   }
   return {pcm,clipSeconds:t1-t0};
 }
-/* Pecah segmen Whisper yang panjang jadi klip subtitle seukuran layar,
-   waktu dibagi sebanding jumlah kata. */
+/* Pecah segmen Whisper jadi balok subtitle maksimal N kata (pilihan
+   Kata per balok, bawaan 5); kata berikutnya lanjut balok baru dan
+   waktu dibagi proporsional menurut jumlah kata. */
 function splitWhisperSegment(text,start,end){
-  const words=text.split(/\s+/).filter(Boolean);
-  const durS=Math.max(0.4,end-start);
-  const parts=Math.max(1,Math.ceil(Math.max(durS/7,text.length/84)));
-  if(parts===1)return[{text,start,end}];
-  const per=Math.ceil(words.length/parts),out=[];
-  for(let i=0;i<parts;i++){
-    const w=words.slice(i*per,(i+1)*per);if(!w.length)break;
-    out.push({text:w.join(" "),
-      start:start+durS*(i*per)/words.length,
-      end:start+durS*Math.min(words.length,(i+1)*per)/words.length});
-  }
-  return out;
+  return splitSubtitleWords(text,start,Math.max(end,start+0.4));
 }
 async function startWhisperAutoSubtitle(){
   if(exporting){status("Tunggu ekspor selesai dulu sebelum Auto Subtitle.");return}
@@ -2281,9 +2305,12 @@ function parseSrt(txt){
     if(text)out.push({start:ts(a),end:ts(z),text})}
   return out;
 }
-function importSrt(file){file.text().then(txt=>{const subs=parseSrt(txt);
-  subs.forEach(s2=>addSubtitle(s2.text,s2.start,Math.max(0.3,s2.end-s2.start)));
-  status(subs.length+" subtitle diimpor dari "+file.name);renderTimeline();draw()})}
+function importSrt(file){file.text().then(txt=>{const subs=parseSrt(txt);let made=0;
+  for(const s2 of subs)
+    for(const seg of splitSubtitleWords(s2.text,s2.start,Math.max(s2.end,s2.start+0.3))){
+      addSubtitle(seg.text,seg.start,Math.max(0.3,seg.end-seg.start));made++;
+    }
+  status(made+" balok subtitle diimpor dari "+file.name+" (maks "+subWordsPerBlock()+" kata per balok)");renderTimeline();draw()})}
 $("btnSrt").onclick=()=>$("srtInput").click();
 $("srtInput").onchange=e=>{if(e.target.files[0])importSrt(e.target.files[0]);e.target.value=""};
 $("btnAdd2").onclick=()=>$("fileInput").click();
@@ -2327,7 +2354,7 @@ function projectState(withMedia){
   });
   const st={app:"SCOOBY EDIT Web",version:3,savedAt:Date.now(),
     ratio:$("ratio").value,zoomOn,zoomLevel,pxPerSec,playhead,selId,
-    lang:$("lang").value,autoSubMode:$("autoSubMode").value,whisperModel:$("whisperModel").value,
+    lang:$("lang").value,autoSubMode:$("autoSubMode").value,whisperModel:$("whisperModel").value,autoSubWords:$("autoSubWords").value,
     exportQ:$("exportQ").value,exportRes:$("exportRes").value,exportFps:$("exportFps").value,
     luts,clips:clipList};
   if(withMedia)st.media=media;
@@ -2375,6 +2402,7 @@ function applyProject(pr){
     if(pr.lang&&pr.lang!==$("lang").value){$("lang").value=pr.lang;$("lang").dispatchEvent(new Event("change"))}
     if(pr.autoSubMode)$("autoSubMode").value=pr.autoSubMode;
     if(pr.whisperModel)$("whisperModel").value=pr.whisperModel;
+    if(pr.autoSubWords&&[3,5,7].includes(+pr.autoSubWords))$("autoSubWords").value=String(+pr.autoSubWords);
     if(typeof updateAutoSubUI==="function")updateAutoSubUI();
     if(pr.exportQ)$("exportQ").value=pr.exportQ;
     if(pr.exportRes!=null)$("exportRes").value=pr.exportRes;
@@ -2445,7 +2473,7 @@ function autosave(){
 }
 addEventListener("pagehide",()=>{if(persistReady&&!autosavePaused){clearTimeout(autosaveTimer);saveNow()}});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&persistReady&&!autosavePaused){clearTimeout(autosaveTimer);saveNow()}});
-for(const id of["exportQ","exportRes","exportFps","lang","autoSubMode","whisperModel"])
+for(const id of["exportQ","exportRes","exportFps","lang","autoSubMode","whisperModel","autoSubWords"])
   $(id).addEventListener("change",()=>autosave());
 async function restoreAutosave(manual){
   try{
