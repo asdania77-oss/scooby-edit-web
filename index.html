@@ -32,6 +32,9 @@ main{max-width:none;margin:0 auto;padding:6px}
 .tl-actions button{min-height:40px;padding:8px 10px}
 .tl-actions #status{margin-top:6px}
 #btnAutoSub[aria-pressed="true"]{background:#7f1d1d;border-color:#ef4444;color:#fecaca}
+#btnAutoSub:disabled{opacity:.65;cursor:wait}
+#autoSubProg{margin-top:6px}
+#autoSubProg[hidden]{display:none}
 #autoSubLive{min-height:18px;color:var(--acc);font-weight:600;margin-top:6px;overflow-wrap:anywhere}
 .timelinebar label{margin:4px 0 2px}.timelinebar input[type=range]{height:26px}
 .toolbar{position:relative;flex:0 0 auto}
@@ -133,9 +136,20 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
     <h2 data-i18n="media">Media</h2>
     <div class="row"><button id="btnAdd2" class="primary">＋ Impor Media</button></div>
     <div class="row" style="margin-top:6px"><button id="btnText2">＋ Teks</button><button id="btnSub">＋ Subtitle</button></div>
-    <div class="row" style="margin-top:6px"><button id="btnAutoSub" aria-pressed="false" title="Buat subtitle otomatis dari suara video">🎙 Auto Subtitle</button></div>
+    <label for="autoSubMode">Sumber Auto Subtitle</label>
+    <select id="autoSubMode">
+      <option value="video" selected>🎬 Audio di dalam video (Whisper)</option>
+      <option value="mic">🎙 Mikrofon / suara speaker</option>
+    </select>
+    <label for="whisperModel">Model Whisper (bahasa Indonesia)</label>
+    <select id="whisperModel">
+      <option value="onnx-community/whisper-tiny" selected>Tiny — ringan &amp; cepat</option>
+      <option value="onnx-community/whisper-base">Base — lebih akurat, lebih besar</option>
+    </select>
+    <div class="row" style="margin-top:6px"><button id="btnAutoSub" aria-pressed="false" title="Buat subtitle otomatis dari audio di dalam klip video/audio terpilih">🎬 Auto Subtitle dari Video</button></div>
+    <progress id="autoSubProg" max="100" value="0" hidden></progress>
     <div id="autoSubLive" class="note" aria-live="polite"></div>
-    <p class="note" id="autoSubNote">Auto Subtitle memakai pengenalan suara browser (bahasa Indonesia). Umumnya hanya jalan di Chrome/Edge lewat HTTPS, perlu izin mikrofon dan internet, dan suara video harus terdengar mikrofon (putar lewat speaker) karena browser tidak bisa membaca trek audio video langsung. Hasilnya jadi klip subtitle di timeline sesuai waktu bicara dan bisa diklik untuk diedit teksnya.</p>
+    <p class="note" id="autoSubNote">Mode video membaca audio langsung dari berkas klip video/audio terpilih (bukan mikrofon) dan mengenalinya dengan Whisper yang berjalan di browser. Pertama kali perlu internet untuk mengunduh model Whisper sekali (Tiny ±40 MB, Base lebih besar); sesudah itu model tersimpan di cache browser. Audio tidak diunggah ke server. Hasil segmen ber-timestamp jadi klip subtitle di timeline dan bisa diklik untuk diedit teksnya.</p>
     <div class="row" style="margin-top:6px"><button id="btnSrt">Impor .srt</button></div>
     <input type="file" id="srtInput" accept=".srt,text/plain" hidden>
     <p class="note" data-i18n="mediaNote">Impor video, foto, audio, atau subtitle .srt. Klip visual bisa dijadikan overlay dari panel kanan.</p>
@@ -457,18 +471,18 @@ function addFile(file){
   const url=URL.createObjectURL(file);
   let type=file.type.startsWith("video")?"video":file.type.startsWith("image")?"image":file.type.startsWith("audio")?"audio":null;
   if(!type){status("Format tidak dikenal: "+file.name);return}
-  const c=ensureClip({id:uid++,type,name:file.name,url,start:0,trimStart:0,trimEnd:5,speed:1,volume:1,filter:"none",el:null});
+  const c=ensureClip({id:uid++,type,name:file.name,url,file,start:0,trimStart:0,trimEnd:5,speed:1,volume:1,filter:"none",el:null});
   // letakkan sesudah klip terakhir di track yang sama
   const track=type==="audio"?"audio":"visual";
   c.start=clips.filter(x=>(x.type==="audio"?"audio":"visual")===track).reduce((m,x)=>Math.max(m,x.start+dur(x)),0);
   if(type==="image"){
     const img=new Image();img.onload=()=>{c.el=img;renderTimeline();draw()};img.src=url;c.trimEnd=4;
     const ph=clips.find(x=>x.type===type&&x.name===file.name&&!x.el);
-    if(ph){Object.assign(ph,{url,el:null});const im2=new Image();im2.onload=()=>{ph.el=im2;renderTimeline();draw()};im2.src=url;selId=ph.id;renderTimeline();syncPanel();status("Media dipulihkan: "+file.name);return}
+    if(ph){Object.assign(ph,{url,file,el:null});const im2=new Image();im2.onload=()=>{ph.el=im2;renderTimeline();draw()};im2.src=url;selId=ph.id;renderTimeline();syncPanel();status("Media dipulihkan: "+file.name);return}
     clips.push(c);selId=c.id;renderTimeline();syncPanel();status("Foto ditambahkan: "+file.name);return;
   }
   const ph=clips.find(x=>x.type===type&&x.name===file.name&&!x.el);
-  const target=ph||c;if(ph)ph.url=url;
+  const target=ph||c;if(ph){ph.url=url;ph.file=file}
   const el=document.createElement(type);el.src=url;el.preload="auto";el.playsInline=true;
   el.onloadedmetadata=()=>{if(!ph)c.trimEnd=el.duration||5;target.el=el;renderTimeline();draw();status((ph?"Media dipulihkan: ":"Ditambahkan: ")+file.name)};
   el.onerror=()=>status("Browser tidak bisa membaca berkas ini: "+file.name);
@@ -1236,18 +1250,39 @@ function addSubtitle(text,start,durS){
   clips.push(c);selId=c.id;renderTimeline();syncPanel();draw();autosave();return c;
 }
 $("btnSub").onclick=()=>{const c=addSubtitle();status("Subtitle ditambahkan — klik subtitle di pratinjau/timeline untuk mengedit teksnya.");openSubtitleEditor(c)};
-/* ---------- auto subtitle (Web Speech API) ----------
-   SpeechRecognition mendengarkan MIKROFON, bukan trek audio video:
-   suara video harus terdengar mikrofon (speaker), atau pengguna bicara.
-   Hasil final jadi klip subtitle biasa di jalur Subtitle pada waktu
-   bicara terdeteksi, jadi bisa diklik/diedit seperti subtitle manual. */
+/* ---------- auto subtitle ----------
+   Dua sumber:
+   1) "video" (bawaan): audio diekstrak langsung dari berkas klip
+      video/audio yang di-upload (WebAudio decode -> mono 16 kHz), lalu
+      dikenali Whisper multilingual (Transformers.js dari CDN, bahasa
+      Indonesia "id") yang berjalan di browser. Bukan mikrofon, bukan
+      audio internal Windows — trek audio di dalam berkasnya sendiri.
+      Model diunduh sekali (perlu internet) lalu tersimpan di cache
+      browser; audio tidak diunggah ke server mana pun.
+   2) "mic": Web Speech API mendengarkan mikrofon (suara speaker /
+      pengguna bicara), seperti sebelumnya.
+   Hasil keduanya jadi klip subtitle biasa di jalur Subtitle, jadi
+   bisa diklik/diedit seperti subtitle manual. */
 let autoSubRec=null,autoSubOn=false,autoSubStart=null,autoSubCount=0,autoSubTimer=null;
 let autoSubLast={text:"",at:-99};
+let whisperBusy=false;
+function autoSubMode(){return $("autoSubMode").value}
 function updateAutoSubUI(){
   const b=$("btnAutoSub");
-  b.textContent=autoSubOn?"⏹ Stop Auto Subtitle":"🎙 Auto Subtitle";
+  b.disabled=whisperBusy;
+  b.textContent=whisperBusy?"⏳ Memproses Whisper…":
+    autoSubOn?"⏹ Stop Auto Subtitle":
+    autoSubMode()==="mic"?"🎙 Auto Subtitle Mikrofon":"🎬 Auto Subtitle dari Video";
   b.setAttribute("aria-pressed",autoSubOn?"true":"false");
+  $("autoSubMode").disabled=whisperBusy||autoSubOn;
+  $("whisperModel").disabled=whisperBusy||autoSubOn||autoSubMode()==="mic";
 }
+$("autoSubMode").onchange=()=>{
+  $("autoSubNote").textContent=autoSubMode()==="mic"
+    ?"Mode mikrofon memakai pengenalan suara browser (bahasa Indonesia). Umumnya hanya jalan di Chrome/Edge lewat HTTPS, perlu izin mikrofon dan internet, dan suara video harus terdengar mikrofon (putar lewat speaker). Hasilnya jadi klip subtitle di timeline sesuai waktu bicara dan bisa diklik untuk diedit teksnya."
+    :"Mode video membaca audio langsung dari berkas klip video/audio terpilih (bukan mikrofon) dan mengenalinya dengan Whisper yang berjalan di browser. Pertama kali perlu internet untuk mengunduh model Whisper sekali (Tiny ±40 MB, Base lebih besar); sesudah itu model tersimpan di cache browser. Audio tidak diunggah ke server. Hasil segmen ber-timestamp jadi klip subtitle di timeline dan bisa diklik untuk diedit teksnya.";
+  updateAutoSubUI();
+};
 function stopAutoSubtitle(msg){
   autoSubOn=false;clearInterval(autoSubTimer);autoSubTimer=null;
   if(autoSubRec){try{autoSubRec.stop()}catch(e){}} // referensi dipertahankan sampai onend agar hasil final terakhir tetap masuk
@@ -1271,7 +1306,7 @@ function finalizeAutoSubtitle(raw){
   $("autoSubLive").textContent="🎙 "+text;
   status("Auto Subtitle: "+autoSubCount+" klip subtitle dibuat di timeline — klik klipnya untuk mengedit teks.");
 }
-function startAutoSubtitle(){
+function startMicAutoSubtitle(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){
     $("autoSubLive").textContent="Browser ini tidak mendukung pengenalan suara.";
@@ -1321,9 +1356,184 @@ function startAutoSubtitle(){
   },250);
 }
 $("btnAutoSub").onclick=()=>{
+  if(whisperBusy)return;
   if(autoSubOn){stopAutoSubtitle("Auto Subtitle dihentikan. "+autoSubCount+" klip subtitle ada di timeline — klik klip subtitle untuk mengedit teksnya.");if(playing)setPlaying(false)}
-  else startAutoSubtitle();
+  else if(autoSubMode()==="mic")startMicAutoSubtitle();
+  else startWhisperAutoSubtitle();
 };
+
+/* ---------- auto subtitle dari audio di dalam video (Whisper) ---------- */
+const whisperPipes=new Map(); // model -> Promise<pipeline>, dipakai ulang
+function whisperProgress(files){
+  let loaded=0,total=0;
+  for(const f of files.values()){loaded+=f.loaded||0;total+=f.total||0}
+  const pct=total>0?Math.min(100,loaded/total*100):0;
+  const bar=$("autoSubProg");bar.hidden=false;bar.value=pct;
+  $("autoSubLive").textContent="⬇️ Mengunduh model Whisper… "+pct.toFixed(0)+"%"+
+    (total>0?" ("+(loaded/1048576).toFixed(1)+" / "+(total/1048576).toFixed(1)+" MB)":"")+
+    " — hanya sekali, sesudah itu tersimpan di cache browser.";
+}
+async function loadWhisper(model){
+  if(whisperPipes.has(model))return whisperPipes.get(model);
+  const files=new Map();
+  const promise=(async()=>{
+    $("autoSubLive").textContent="⬇️ Memuat Transformers.js + model Whisper (perlu internet pertama kali)…";
+    const lib=await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1");
+    if(lib.env){lib.env.allowLocalModels=false;lib.env.useBrowserCache=true}
+    const progress_callback=d=>{
+      if(!d||!d.file)return;
+      const f=files.get(d.file)||{loaded:0,total:0};
+      if(d.loaded!=null)f.loaded=d.loaded;
+      if(d.total!=null)f.total=d.total;
+      if(d.status==="done"&&f.total)f.loaded=f.total;
+      files.set(d.file,f);whisperProgress(files);
+    };
+    let pipe=null,lastErr=null;
+    // WebGPU bila ada (jauh lebih cepat), jatuh ke WASM bila gagal.
+    let hasGpu=false;
+    try{hasGpu=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){}
+    if(hasGpu){
+      try{
+        pipe=await lib.pipeline("automatic-speech-recognition",model,{
+          device:"webgpu",
+          dtype:{encoder_model:"fp32",decoder_model_merged:"q4"},
+          progress_callback});
+      }catch(e){lastErr=e;pipe=null}
+    }
+    if(!pipe){
+      pipe=await lib.pipeline("automatic-speech-recognition",model,{
+        device:"wasm",dtype:"q8",progress_callback});
+    }
+    $("autoSubProg").value=100;
+    return pipe;
+  })();
+  whisperPipes.set(model,promise);
+  promise.catch(()=>whisperPipes.delete(model)); // gagal unduh: boleh coba lagi
+  return promise;
+}
+/* Ekstrak audio klip: berkas upload -> decode WebAudio -> potong sesuai
+   trim klip -> mono 16 kHz Float32Array (format yang diminta Whisper). */
+async function extractClipAudio(c){
+  let buf;
+  if(c.file&&c.file.arrayBuffer)buf=await c.file.arrayBuffer();
+  else if(c.url)buf=await(await fetch(c.url)).arrayBuffer();
+  else throw new Error("berkas klip tidak ada di sesi ini — impor ulang "+c.name+" lalu coba lagi");
+  const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  let decoded;
+  try{
+    decoded=await new Offline(1,1,16000).decodeAudioData(buf.slice(0));
+  }catch(e){
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)throw new Error("browser tidak mendukung WebAudio decode");
+    const ac=new AC();
+    try{decoded=await ac.decodeAudioData(buf.slice(0))}finally{if(ac.close)ac.close().catch(()=>{})}
+  }
+  const sr=decoded.sampleRate;
+  const t0=Math.max(0,c.trimStart||0);
+  const t1=Math.min(decoded.duration,(c.trimEnd!=null&&c.trimEnd>t0)?c.trimEnd:decoded.duration);
+  if(!(t1>t0))throw new Error("rentang trim klip kosong");
+  const s0=Math.floor(t0*sr),s1=Math.min(decoded.length,Math.ceil(t1*sr));
+  const mono=new Float32Array(Math.max(1,s1-s0));
+  for(let ch=0;ch<decoded.numberOfChannels;ch++){
+    const d=decoded.getChannelData(ch);
+    for(let i=0;i<mono.length;i++)mono[i]+=d[s0+i]/decoded.numberOfChannels;
+  }
+  let pcm=mono;
+  if(sr!==16000){
+    const off=new Offline(1,Math.max(1,Math.ceil(mono.length*16000/sr)),16000);
+    const b=off.createBuffer(1,mono.length,sr);b.copyToChannel(mono,0);
+    const src=off.createBufferSource();src.buffer=b;src.connect(off.destination);src.start();
+    pcm=(await off.startRendering()).getChannelData(0);
+  }
+  // naikkan volume bila rekaman sangat pelan agar bicara terbaca model
+  let peak=0;for(let i=0;i<pcm.length;i++){const a=Math.abs(pcm[i]);if(a>peak)peak=a}
+  if(peak>0&&peak<0.1){
+    const g=Math.min(10,0.95/peak),out=new Float32Array(pcm.length);
+    for(let i=0;i<pcm.length;i++)out[i]=Math.max(-1,Math.min(1,pcm[i]*g));
+    pcm=out;
+  }
+  return {pcm,clipSeconds:t1-t0};
+}
+/* Pecah segmen Whisper yang panjang jadi klip subtitle seukuran layar,
+   waktu dibagi sebanding jumlah kata. */
+function splitWhisperSegment(text,start,end){
+  const words=text.split(/\s+/).filter(Boolean);
+  const durS=Math.max(0.4,end-start);
+  const parts=Math.max(1,Math.ceil(Math.max(durS/7,text.length/84)));
+  if(parts===1)return[{text,start,end}];
+  const per=Math.ceil(words.length/parts),out=[];
+  for(let i=0;i<parts;i++){
+    const w=words.slice(i*per,(i+1)*per);if(!w.length)break;
+    out.push({text:w.join(" "),
+      start:start+durS*(i*per)/words.length,
+      end:start+durS*Math.min(words.length,(i+1)*per)/words.length});
+  }
+  return out;
+}
+async function startWhisperAutoSubtitle(){
+  if(exporting){status("Tunggu ekspor selesai dulu sebelum Auto Subtitle.");return}
+  const chosen=sel();
+  const c=(chosen&&(chosen.type==="video"||chosen.type==="audio"))?chosen
+    :clips.find(x=>x.type==="video"||x.type==="audio");
+  if(!c){status("Impor dan pilih klip video/audio dulu, lalu klik Auto Subtitle dari Video.");return}
+  if(playing)setPlaying(false);
+  const model=$("whisperModel").value;
+  whisperBusy=true;updateAutoSubUI();
+  const bar=$("autoSubProg");bar.hidden=false;bar.value=0;
+  try{
+    $("autoSubLive").textContent="🎧 Mengekstrak audio dari "+c.name+"…";
+    status("Auto Subtitle: mengekstrak audio di dalam "+c.name+" (bukan mikrofon)…");
+    const {pcm,clipSeconds}=await extractClipAudio(c);
+    const pipe=await loadWhisper(model);
+    bar.removeAttribute("value"); // progres transkripsi tidak terukur: bar berjalan
+    $("autoSubLive").textContent="🧠 Whisper mengenali suara bahasa Indonesia dari "+c.name+
+      " ("+clipSeconds.toFixed(1)+" dtk audio)… jangan tutup tab ini.";
+    status("Whisper sedang mentranskripsi audio "+c.name+" di browser…");
+    const out=await pipe(pcm,{
+      return_timestamps:true,chunk_length_s:30,stride_length_s:5,
+      language:"indonesian",task:"transcribe"});
+    const chunks=(out&&out.chunks&&out.chunks.length)?out.chunks
+      :(out&&out.text&&out.text.trim()?[{text:out.text,timestamp:[0,clipSeconds]}]:[]);
+    const speed=c.speed||1;let made=0,first=null;
+    for(const ch of chunks){
+      const text=String(ch.text||"").replace(/\s+/g," ").trim();
+      if(!text)continue;
+      const ts=Array.isArray(ch.timestamp)?ch.timestamp:[0,null];
+      let a=typeof ts[0]==="number"?ts[0]:0;
+      let b=typeof ts[1]==="number"&&ts[1]>a?ts[1]:Math.min(clipSeconds,a+Math.max(1.2,text.split(" ").length*0.4));
+      a=Math.max(0,Math.min(a,clipSeconds));b=Math.max(a+0.4,Math.min(b,clipSeconds+0.4));
+      for(const seg of splitWhisperSegment(text,a,b)){
+        // waktu segmen (detik audio sumber) -> waktu timeline klip
+        const start=c.start+seg.start/speed;
+        const durS=Math.max(0.6,(seg.end-seg.start)/speed);
+        const sub=ensureClip({id:uid++,type:"subtitle",name:seg.text,text:seg.text,
+          start,trimStart:0,trimEnd:durS,speed:1,volume:1,filter:"none",
+          size:40,y:92,color:"#ffffff",el:null});
+        clips.push(sub);if(!first)first=sub;made++;
+      }
+    }
+    bar.value=100;
+    if(!made){
+      $("autoSubLive").textContent="Whisper tidak menemukan suara bicara di "+c.name+".";
+      status("Auto Subtitle selesai tanpa hasil — tidak ada bicara yang terdeteksi di audio "+c.name+". Coba model Base, atau mode mikrofon.");
+      return;
+    }
+    selId=first.id;playhead=Math.max(0,first.start);
+    renderTimeline();syncPanel();seekAll();updatePlayheadUI();draw();autosave();
+    $("autoSubLive").textContent="✅ "+made+" klip subtitle dibuat dari audio "+c.name+".";
+    status("Auto Subtitle Whisper selesai: "+made+" klip subtitle di timeline dari audio di dalam video — klik klip subtitle untuk mengedit teksnya.");
+  }catch(err){
+    bar.hidden=true;
+    const msg=err&&err.message?err.message:String(err);
+    $("autoSubLive").textContent="Auto Subtitle dari video gagal: "+msg;
+    status("Auto Subtitle dari video gagal: "+msg+
+      (/fetch|network|import|load/i.test(msg)?" — periksa internet (model Whisper diunduh sekali dari CDN/Hugging Face), lalu coba lagi.":""));
+  }finally{
+    whisperBusy=false;updateAutoSubUI();
+    setTimeout(()=>{if(!whisperBusy)$("autoSubProg").hidden=true},2500);
+  }
+}
+updateAutoSubUI();
 /* ---------- subtitle: klik untuk edit, selalu di atas zoom ---------- */
 let subHits=[],editingSubId=null;
 function wrapSubtitle(text,maxW){
@@ -1419,7 +1629,7 @@ function projectJSON(){
     luts[c.lutId]={name:l.name,size:l.size,data:b64encode(l.data)};
   }
   return JSON.stringify({app:"SCOOBY EDIT Web",version:2,ratio:$("ratio").value,zoomOn,zoomLevel,luts,
-    clips:clips.map(c=>{const o={...ensureClip({...c})};delete o.el;delete o.url;delete o._srcNode;return o})},null,2);
+    clips:clips.map(c=>{const o={...ensureClip({...c})};delete o.el;delete o.url;delete o.file;delete o._srcNode;return o})},null,2);
 }
 function loadProject(txt){
   const pr=JSON.parse(txt);if(!pr||!Array.isArray(pr.clips))throw new Error("format");
