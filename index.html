@@ -25,7 +25,14 @@ main{max-width:none;margin:0 auto;padding:6px}
 .sidepanel h2{font-size:12px;margin:12px 0 8px;text-transform:uppercase;letter-spacing:1px;color:var(--mut)}
 .sidepanel h2:first-child{margin-top:0}
 .stagewrap{min-width:0;padding:0 2px;display:flex;flex-direction:column;gap:0}
-.timelinebar{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;overflow:auto;min-height:170px;height:var(--tlH,258px)}
+.timelinebar{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;overflow:hidden;min-height:170px;height:var(--tlH,258px);display:flex;flex-direction:column}
+.tlscroll{overflow:auto;flex:1 1 auto;min-height:0}
+/* menu timeline selalu tampil menempel di bawah, tidak ikut scroll timeline */
+.tl-actions{position:sticky;bottom:0;z-index:6;flex:0 0 auto;background:var(--panel);border-top:1px solid var(--line);padding:8px 0 2px;margin-top:8px}
+.tl-actions button{min-height:40px;padding:8px 10px}
+.tl-actions #status{margin-top:6px}
+#btnAutoSub[aria-pressed="true"]{background:#7f1d1d;border-color:#ef4444;color:#fecaca}
+#autoSubLive{min-height:18px;color:var(--acc);font-weight:600;margin-top:6px;overflow-wrap:anywhere}
 .timelinebar label{margin:4px 0 2px}.timelinebar input[type=range]{height:26px}
 .toolbar{position:relative;flex:0 0 auto}
 #btnMenu{width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;font-size:18px;line-height:1;display:grid;place-items:center}
@@ -126,6 +133,9 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
     <h2 data-i18n="media">Media</h2>
     <div class="row"><button id="btnAdd2" class="primary">＋ Impor Media</button></div>
     <div class="row" style="margin-top:6px"><button id="btnText2">＋ Teks</button><button id="btnSub">＋ Subtitle</button></div>
+    <div class="row" style="margin-top:6px"><button id="btnAutoSub" aria-pressed="false" title="Buat subtitle otomatis dari suara video">🎙 Auto Subtitle</button></div>
+    <div id="autoSubLive" class="note" aria-live="polite"></div>
+    <p class="note" id="autoSubNote">Auto Subtitle memakai pengenalan suara browser (bahasa Indonesia). Umumnya hanya jalan di Chrome/Edge lewat HTTPS, perlu izin mikrofon dan internet, dan suara video harus terdengar mikrofon (putar lewat speaker) karena browser tidak bisa membaca trek audio video langsung. Hasilnya jadi klip subtitle di timeline sesuai waktu bicara dan bisa diklik untuk diedit teksnya.</p>
     <div class="row" style="margin-top:6px"><button id="btnSrt">Impor .srt</button></div>
     <input type="file" id="srtInput" accept=".srt,text/plain" hidden>
     <p class="note" data-i18n="mediaNote">Impor video, foto, audio, atau subtitle .srt. Klip visual bisa dijadikan overlay dari panel kanan.</p>
@@ -172,6 +182,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
  </div>
  <div class="hresizer" data-resize="timeline" title="Seret untuk mengubah tinggi timeline"></div>
  <section class="timelinebar" id="timelineBar">
+     <div class="tlscroll" id="tlScroll">
       <h2 style="font-size:12px;margin:0 0 8px;text-transform:uppercase;letter-spacing:1px;color:var(--mut)">Timeline</h2>
       <div class="row">
         <button id="btnAdd" class="primary">＋ Impor Video / Foto / Audio</button>
@@ -192,12 +203,15 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
         </div>
       </div>
       <div class="empty" id="emptyHint">Belum ada klip. Ketuk “Impor” untuk memilih video, foto, atau audio dari perangkatmu.<br>Seret klip untuk memindah, seret ujungnya untuk trim.</div>
-      <div class="row" style="margin-top:8px">
-        <button id="btnSplit">✂ Bagi di Playhead</button>
-        <button id="btnDup">⧉ Salin Klip</button>
-        <button id="btnDel" class="danger">🗑 Hapus Klip</button>
+     </div>
+      <div class="tl-actions" id="tlActions">
+        <div class="row">
+          <button id="btnSplit">✂ Bagi di Playhead</button>
+          <button id="btnDup">⧉ Salin Klip</button>
+          <button id="btnDel" class="danger">🗑 Hapus Klip</button>
+        </div>
+        <div id="status"></div>
       </div>
-      <div id="status"></div>
     </section>
 
     <section class="card">
@@ -1218,10 +1232,98 @@ function syncLookPanel(c){
 })();
 /* subtitle */
 function addSubtitle(text,start,durS){
-  const c=ensureClip({id:uid++,type:"subtitle",name:"Subtitle",text:text||"Subtitle di sini",start:start==null?playhead:start,trimStart:0,trimEnd:durS||3,speed:1,volume:1,filter:"none",size:40,y:92,color:"#ffffff",el:null});
+  const c=ensureClip({id:uid++,type:"subtitle",name:text||"Subtitle di sini",text:text||"Subtitle di sini",start:start==null?playhead:start,trimStart:0,trimEnd:durS||3,speed:1,volume:1,filter:"none",size:40,y:92,color:"#ffffff",el:null});
   clips.push(c);selId=c.id;renderTimeline();syncPanel();draw();autosave();return c;
 }
 $("btnSub").onclick=()=>{const c=addSubtitle();status("Subtitle ditambahkan — klik subtitle di pratinjau/timeline untuk mengedit teksnya.");openSubtitleEditor(c)};
+/* ---------- auto subtitle (Web Speech API) ----------
+   SpeechRecognition mendengarkan MIKROFON, bukan trek audio video:
+   suara video harus terdengar mikrofon (speaker), atau pengguna bicara.
+   Hasil final jadi klip subtitle biasa di jalur Subtitle pada waktu
+   bicara terdeteksi, jadi bisa diklik/diedit seperti subtitle manual. */
+let autoSubRec=null,autoSubOn=false,autoSubStart=null,autoSubCount=0,autoSubTimer=null;
+let autoSubLast={text:"",at:-99};
+function updateAutoSubUI(){
+  const b=$("btnAutoSub");
+  b.textContent=autoSubOn?"⏹ Stop Auto Subtitle":"🎙 Auto Subtitle";
+  b.setAttribute("aria-pressed",autoSubOn?"true":"false");
+}
+function stopAutoSubtitle(msg){
+  autoSubOn=false;clearInterval(autoSubTimer);autoSubTimer=null;
+  if(autoSubRec){try{autoSubRec.stop()}catch(e){}} // referensi dipertahankan sampai onend agar hasil final terakhir tetap masuk
+  updateAutoSubUI();
+  if(msg)status(msg);
+}
+function finalizeAutoSubtitle(raw){
+  const text=String(raw||"").replace(/\s+/g," ").trim();
+  if(!text)return;
+  const norm=text.toLowerCase();
+  if(norm===autoSubLast.text&&Math.abs(playhead-autoSubLast.at)<2.5)return; // cegah duplikat saat recognition restart
+  autoSubLast={text:norm,at:playhead};
+  const words=text.split(" ").length;
+  let start=autoSubStart==null?Math.max(0,playhead-Math.max(1.2,words*0.4)):autoSubStart;
+  const total=totalDur();
+  if(total>0)start=Math.min(start,Math.max(0,total-0.5));
+  start=Math.max(0,start);
+  const durS=Math.max(1.2,Math.min(7,Math.max(playhead-start,words*0.38)));
+  autoSubStart=null;autoSubCount++;
+  addSubtitle(text,start,durS);
+  $("autoSubLive").textContent="🎙 "+text;
+  status("Auto Subtitle: "+autoSubCount+" klip subtitle dibuat di timeline — klik klipnya untuk mengedit teks.");
+}
+function startAutoSubtitle(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){
+    $("autoSubLive").textContent="Browser ini tidak mendukung pengenalan suara.";
+    status("Auto Subtitle tidak didukung browser ini. Pakai Chrome/Edge terbaru lewat HTTPS; subtitle manual dan impor .srt tetap bisa.");
+    return;
+  }
+  if(!clips.length){status("Impor video/audio dulu, lalu klik Auto Subtitle.");return}
+  if(exporting){status("Tunggu ekspor selesai dulu sebelum Auto Subtitle.");return}
+  if(playhead>=totalDur()-0.05){playhead=0;seekAll();updatePlayheadUI()}
+  const rec=new SR();
+  rec.lang="id-ID";rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;
+  autoSubRec=rec;autoSubOn=true;autoSubStart=null;autoSubCount=0;autoSubLast={text:"",at:-99};
+  rec.onspeechstart=()=>{if(autoSubStart==null)autoSubStart=playhead};
+  rec.onresult=e=>{
+    if(rec!==autoSubRec)return;
+    let interim="";
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const r=e.results[i],t=r[0]&&r[0].transcript?r[0].transcript:"";
+      if(r.isFinal)finalizeAutoSubtitle(t);
+      else{interim+=t;if(autoSubStart==null&&t.trim())autoSubStart=playhead}
+    }
+    if(interim.trim())$("autoSubLive").textContent="🎙 "+interim.trim()+"…";
+  };
+  rec.onerror=e=>{
+    if(rec!==autoSubRec)return;
+    const fatal={ "not-allowed":"Izin mikrofon ditolak — izinkan mikrofon untuk situs ini lalu coba lagi.",
+      "service-not-allowed":"Layanan pengenalan suara diblokir browser. Coba Chrome/Edge lewat HTTPS.",
+      "audio-capture":"Mikrofon tidak ditemukan/tidak bisa dipakai.",
+      "network":"Pengenalan suara butuh internet dan koneksinya gagal.",
+      "language-not-supported":"Bahasa Indonesia (id-ID) tidak didukung pengenalan suara browser ini."};
+    if(fatal[e.error]){stopAutoSubtitle("Auto Subtitle berhenti: "+fatal[e.error]);if(playing)setPlaying(false)}
+    // no-speech / aborted: biarkan onend me-restart selama video masih diputar
+  };
+  rec.onend=()=>{
+    if(rec!==autoSubRec)return;
+    if(autoSubOn&&playing){setTimeout(()=>{if(autoSubOn&&playing&&rec===autoSubRec){try{rec.start()}catch(err){}}},250)}
+    else{autoSubRec=null;updateAutoSubUI()}
+  };
+  updateAutoSubUI();
+  $("autoSubLive").textContent="🎙 Mendengarkan… putar suara video lewat speaker agar terdengar mikrofon.";
+  status("Auto Subtitle jalan (id-ID) — video diputar, hasil bicara jadi klip subtitle di timeline. Klik Stop Auto Subtitle atau jeda video untuk berhenti.");
+  setPlaying(true);
+  try{rec.start()}catch(err){stopAutoSubtitle("Auto Subtitle gagal mulai: "+err.message);if(playing)setPlaying(false);return}
+  clearInterval(autoSubTimer);
+  autoSubTimer=setInterval(()=>{
+    if(autoSubOn&&!playing)stopAutoSubtitle("Auto Subtitle berhenti. "+autoSubCount+" klip subtitle ada di timeline — klik klip subtitle untuk mengedit teksnya.");
+  },250);
+}
+$("btnAutoSub").onclick=()=>{
+  if(autoSubOn){stopAutoSubtitle("Auto Subtitle dihentikan. "+autoSubCount+" klip subtitle ada di timeline — klik klip subtitle untuk mengedit teksnya.");if(playing)setPlaying(false)}
+  else startAutoSubtitle();
+};
 /* ---------- subtitle: klik untuk edit, selalu di atas zoom ---------- */
 let subHits=[],editingSubId=null;
 function wrapSubtitle(text,maxW){
