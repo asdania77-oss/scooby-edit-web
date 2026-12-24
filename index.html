@@ -104,7 +104,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
 #proPanel .acc.open .acc-body{display:block;animation:accIn .18s ease}
 @keyframes accIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 #proPanel .acc-body label{margin:7px 0 3px}
-#proPanel .acc-body input[type=range]{height:28px}
+#proPanel .acc-body input[type=range]{height:21px}
 #proPanel .acc-body select,#proPanel .acc-body input[type=text]{min-height:38px;padding:7px 10px}
 #proPanel .acc-body button{min-height:38px;padding:7px 10px}
 #proPanel .acc-body .note{margin:6px 0 0}
@@ -116,24 +116,27 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
    Desktop tidak berubah. Mobile = app-shell satu layar: tinggi persis
    100dvh, halaman TIDAK scroll. Kanvas + transport + timeline + bar bawah
    selalu terlihat bersamaan; yang boleh menggulir hanya isi panel lembar
-   bawah dan isi timeline (jalur klip) di areanya sendiri. Tombol dipadatkan
-   (36-42px) supaya semua muat, terutama HP landscape yang layarnya pendek. */
+   bawah dan isi timeline (jalur klip) di areanya sendiri. Tombol diperkecil
+   lagi (28-36px) supaya semua muat, terutama HP landscape yang layarnya pendek.
+   Portrait: kanvas tetap di atas, transport + timeline di bawahnya, panel
+   Media/Fitur jadi lembar bawah. Landscape: kanvas di TENGAH diapit panel
+   Media (kiri) dan panel Fitur (kanan), timeline strip penuh di bawahnya. */
 #mobileNav,#sheetBackdrop{display:none}
 @media (max-width:900px) and (pointer:coarse), (max-width:640px){
-  :root{--mnavH:50px}
+  :root{--mnavH:44px}
   html,body{height:100dvh;overflow:hidden;overscroll-behavior:none}
   body{display:flex;flex-direction:column;max-width:100vw;
     padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
   /* header ramping, tetap di aliran (bukan sticky) */
-  header{position:static;flex:0 0 auto;padding:4px 8px;gap:7px}
-  .logo{width:26px;height:26px;border-radius:8px;font-size:15px;flex:0 0 auto}
-  h1{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header{position:static;flex:0 0 auto;padding:3px 7px;gap:6px}
+  .logo{width:23px;height:23px;border-radius:7px;font-size:13px;flex:0 0 auto}
+  h1{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sub{font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #btnMenu{width:36px;height:36px;min-height:36px;font-size:17px}
+  #btnMenu{width:31px;height:31px;min-height:31px;font-size:15px}
   .menu{width:min(250px,calc(100vw - 20px));max-height:calc(100dvh - 56px);overflow-y:auto;padding:8px;gap:6px}
-  .menu button,.menu select{min-height:38px;padding:6px 9px;font-size:13px}
+  .menu button,.menu select{min-height:33px;padding:5px 8px;font-size:12px}
   /* main mengisi sisa layar; workbench & timeline berbagi tinggi secara flex */
-  main{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column;gap:4px;padding:4px}
+  main{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column;gap:3px;padding:3px}
   .workbench{flex:1 1 44%;min-height:0;display:flex;flex-direction:column}
   .stagewrap{order:1;flex:1 1 auto;min-height:0;width:100%;padding:0}
   .resizer,.hresizer{display:none!important}
@@ -141,57 +144,57 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
   .previewwrap{flex:1 1 auto;min-height:0}
   canvas#view{height:100%!important;max-height:none}
   /* transport satu baris ramping, geser menyamping bila sempit */
-  .transport{flex:0 0 auto;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;gap:5px;padding:4px 6px;scrollbar-width:none}
+  .transport{flex:0 0 auto;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;gap:4px;padding:3px 5px;scrollbar-width:none}
   .transport::-webkit-scrollbar{display:none}
-  .transport button,.transport select{min-height:36px;padding:4px 9px;font-size:12.5px;flex:0 0 auto}
-  .transport #ratio{flex:0 0 112px;min-width:0}
-  .transport label{font-size:11.5px!important;white-space:nowrap}
-  .transport input[type=checkbox]{width:18px!important;height:18px!important}
-  .transport input[type=range]{height:28px;width:74px;min-width:64px}
+  .transport button,.transport select{min-height:31px;padding:3px 8px;font-size:12px;flex:0 0 auto}
+  .transport #ratio{flex:0 0 102px;min-width:0}
+  .transport label{font-size:11px!important;white-space:nowrap}
+  .transport input[type=checkbox]{width:16px!important;height:16px!important}
+  .transport input[type=range]{height:24px;width:66px;min-width:56px}
   .time{font-size:11.5px;white-space:nowrap}
   #zoomStatus{flex:0 0 auto}
   /* timeline mengisi sisa tinggi; jalur klip menggulir di dalam, aksi tetap */
-  .timelinebar{flex:1 1 56%;min-height:0;height:auto!important;margin:0;padding:5px 6px;border-radius:10px}
+  .timelinebar{flex:1 1 56%;min-height:0;height:auto!important;margin:0;padding:4px 5px;border-radius:10px}
   .tlscroll{display:flex;flex-direction:column;overflow:hidden}
   .tlscroll>h2{display:none}
   .tlscroll>.row{flex:0 0 auto;gap:5px}
-  .tlscroll>.row button{min-height:34px;padding:4px 9px;font-size:12.5px}
+  .tlscroll>.row button{min-height:30px;padding:3px 8px;font-size:12px}
   .tlscroll>label{display:none}
-  .tlscroll>input[type=range]{flex:0 0 auto;height:22px;margin:0}
+  .tlscroll>input[type=range]{flex:0 0 auto;height:19px;margin:0}
   .tlwrap{flex:1 1 auto;min-height:0;overflow:auto}
   #timeline{min-height:0}
-  .ruler{height:18px;font-size:9px}.ruler span{top:3px}
-  .track{height:32px}
+  .ruler{height:16px;font-size:9px}.ruler span{top:2px}
+  .track{height:28px}
   .track .tlabel{font-size:9px;padding:1px 5px}
-  .clip{top:4px;height:24px;padding:4px 18px;font-size:11px;border-radius:6px}
-  .clip .h{width:18px}
+  .clip{top:3px;height:22px;padding:3px 17px;font-size:10.5px;border-radius:6px}
+  .clip .h{width:17px}
   .empty{flex:0 0 auto;padding:4px;font-size:11px}
-  .tl-actions{flex:0 0 auto;padding:5px 0 0;margin-top:5px}
+  .tl-actions{flex:0 0 auto;padding:4px 0 0;margin-top:4px}
   .tl-actions .row{gap:5px}
-  .tl-actions button{min-height:36px;padding:4px 8px;font-size:12.5px}
+  .tl-actions button{min-height:31px;padding:3px 7px;font-size:12px}
   #status{font-size:11px;min-height:14px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* tombol & kontrol umum lebih kecil dan rapi */
-  button,select,input[type=text]{min-height:38px;padding:6px 10px;font-size:13px;border-radius:9px}
-  input[type=range]{height:28px}
-  label{font-size:11px;margin:6px 0 3px}
+  button,select,input[type=text]{min-height:33px;padding:5px 9px;font-size:12.5px;border-radius:8px}
+  input[type=range]{height:24px}
+  label{font-size:10.5px;margin:5px 0 2px}
   .row{gap:6px}
-  .note{font-size:11px;line-height:1.4}
-  .sidepanel h2{font-size:11px;margin:10px 0 6px}
+  .note{font-size:10.5px;line-height:1.35}
+  .sidepanel h2{font-size:10.5px;margin:8px 0 5px}
   #proPanel .card{padding:6px}
   #proPanel .acc{margin:0 0 6px;border-radius:9px}
-  #proPanel .acc-head{min-height:40px;padding:7px 10px;font-size:12.5px}
+  #proPanel .acc-head{min-height:35px;padding:6px 9px;font-size:12px}
   #proPanel .acc-body{padding:2px 10px 9px}
-  #proPanel .acc-body button,#proPanel .acc-body select,#proPanel .acc-body input[type=text]{min-height:36px;padding:5px 9px;font-size:12.5px}
-  #proPanel .acc-body input[type=range]{height:24px}
+  #proPanel .acc-body button,#proPanel .acc-body select,#proPanel .acc-body input[type=text]{min-height:31px;padding:4px 8px;font-size:12px}
+  #proPanel .acc-body input[type=range]{height:21px}
   .fxgrid{gap:5px;margin:5px 0}
-  .fxgrid button{min-height:36px;padding:5px 7px;font-size:11.5px}
+  .fxgrid button{min-height:31px;padding:4px 6px;font-size:11px}
   #subEditor{width:94%;bottom:6%;padding:8px}
-  #subEditor button{min-height:38px}
+  #subEditor button{min-height:33px}
   footer{display:none}
   /* panel media & fitur: lembar bawah di atas bar navigasi, isi menggulir sendiri */
   .sidepanel{position:fixed;left:0;right:0;bottom:calc(var(--mnavH) + env(safe-area-inset-bottom));z-index:80;
     height:auto;max-height:calc(100dvh - var(--mnavH) - env(safe-area-inset-bottom) - 44px);
-    border-radius:14px 14px 0 0;border-bottom:0;padding:10px 10px 12px;
+    border-radius:14px 14px 0 0;border-bottom:0;padding:8px 9px 10px;
     transform:translateY(calc(105% + var(--mnavH)));transition:transform .25s ease;
     box-shadow:0 -12px 40px rgba(0,0,0,.6);overscroll-behavior:contain}
   .sidepanel.sheet-open{transform:none}
@@ -200,39 +203,62 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
     opacity:0;pointer-events:none;transition:opacity .25s ease}
   #sheetBackdrop.on{opacity:1;pointer-events:auto}
   /* bar bawah bagian dari aliran layar (bukan melayang): selalu terlihat */
-  #mobileNav{display:flex;flex:0 0 auto;gap:6px;
-    padding:5px 8px calc(5px + env(safe-area-inset-bottom));
+  #mobileNav{display:flex;flex:0 0 auto;gap:5px;
+    padding:4px 7px calc(4px + env(safe-area-inset-bottom));
     background:rgba(22,27,34,.97);border-top:1px solid var(--line)}
-  #mobileNav button{flex:1;min-height:40px;padding:4px 8px;font-size:13px;border-radius:10px}
+  #mobileNav button{flex:1;min-height:35px;padding:3px 7px;font-size:12.5px;border-radius:9px}
   #mobileNav button[aria-expanded="true"]{background:var(--acc);border-color:var(--acc);color:#1a0e00}
 }
-/* HP landscape: layar pendek — semua dipadatkan lagi, tetap satu layar penuh.
-   Kanvas+transport dan timeline berbagi tinggi; tidak ada scroll halaman. */
+/* HP landscape: layar pendek — kanvas di TENGAH, panel Media di kiri dan
+   panel Fitur di kanan kanvas (keduanya menggulir di dalam kolomnya sendiri),
+   timeline strip penuh di bawahnya. Semua muat satu layar 100dvh, halaman
+   tidak scroll, bar bawah disembunyikan karena panel sudah tampil di samping. */
 @media (max-height:520px) and (pointer:coarse) and (orientation:landscape){
-  :root{--mnavH:44px}
-  header{padding:2px 8px}.logo{width:22px;height:22px;font-size:13px}h1{font-size:13px}.sub{display:none}
-  #btnMenu{width:32px;height:32px;min-height:32px;font-size:15px}
-  /* landscape: kanvas+transport di kiri, timeline di kanan setinggi layar,
-     supaya kelima track + kanvas besar muat tanpa scroll sama sekali */
-  main{flex-direction:row;gap:4px;padding:3px}
-  .workbench{flex:1 1 56%;min-width:0}
-  .timelinebar{flex:1 1 44%;min-width:0;padding:4px 6px}
-  .transport{padding:3px 6px}
-  .transport button,.transport select{min-height:32px;padding:3px 8px;font-size:12px}
-  .transport input[type=range]{height:24px}
+  :root{--mnavH:0px}
+  header{padding:2px 7px}.logo{width:20px;height:20px;font-size:12px}h1{font-size:12.5px}.sub{display:none}
+  #btnMenu{width:28px;height:28px;min-height:28px;font-size:14px}
+  main{flex-direction:column;gap:3px;padding:3px}
+  /* baris atas: Media | kanvas+transport | Fitur */
+  .workbench{flex:1 1 auto;min-height:0;display:grid;gap:4px;
+    grid-template-columns:146px minmax(0,1fr) 172px}
+  .stagewrap{order:0;min-width:0;min-height:0}
+  .sidepanel{position:static;transform:none;transition:none;box-shadow:none;
+    height:100%;max-height:none;min-height:0;width:auto;
+    border-radius:10px;border-bottom:1px solid var(--line);padding:6px 7px}
+  .sidepanel::before{display:none}
+  #sheetBackdrop{display:none!important}
+  #mobileNav{display:none}
+  .transport{padding:2px 5px;gap:4px}
+  .transport button,.transport select{min-height:28px;padding:2px 7px;font-size:11.5px}
+  .transport #ratio{flex-basis:94px}
+  .transport input[type=range]{height:21px;width:58px;min-width:50px}
   #zoomStatus{display:none}
-  .tlscroll>.row button{min-height:30px;font-size:12px}
-  .tlscroll>input[type=range]{height:18px}
-  .ruler{height:16px}
-  .track{height:30px}
-  .clip{top:3px;height:24px;padding:3px 16px;font-size:10.5px}
-  .empty{font-size:10.5px;padding:2px}
-  .tl-actions{padding-top:4px;margin-top:4px}
-  .tl-actions button{min-height:32px;font-size:12px}
-  #status{min-height:12px;font-size:10.5px}
-  #mobileNav{padding:4px 8px calc(4px + env(safe-area-inset-bottom))}
-  #mobileNav button{min-height:36px;font-size:12.5px}
-  .sidepanel{max-height:calc(100dvh - var(--mnavH) - env(safe-area-inset-bottom) - 34px)}
+  /* kontrol panel samping diperkecil lagi */
+  button,select,input[type=text]{min-height:30px;padding:4px 8px;font-size:12px}
+  input[type=range]{height:21px}
+  #proPanel .acc{margin:0 0 5px}
+  #proPanel .acc-head{min-height:32px;padding:5px 8px;font-size:11.5px}
+  #proPanel .acc-body{padding:2px 8px 7px}
+  #proPanel .acc-body button,#proPanel .acc-body select,#proPanel .acc-body input[type=text]{min-height:29px;padding:3px 7px;font-size:11.5px}
+  #proPanel .acc-body input[type=range]{height:19px}
+  .fxgrid button{min-height:29px;font-size:10.5px}
+  /* timeline strip bawah: impor/zoom disembunyikan (impor ada di panel kiri),
+     kelima track + aksi muat tanpa scroll */
+  .timelinebar{flex:0 0 auto;height:auto!important;padding:3px 5px}
+  .tlscroll>.row,.tlscroll>input[type=range],.empty{display:none!important}
+  .ruler{height:13px}.ruler span{top:1px}
+  .track{height:20px}
+  .clip{top:2px;height:16px;padding:2px 15px;font-size:10px}
+  .clip .h{width:15px}
+  .tl-actions{display:flex;align-items:center;gap:6px;padding-top:3px;margin-top:3px}
+  .tl-actions .row{flex:1 1 auto;gap:4px}
+  .tl-actions button{min-height:27px;padding:2px 7px;font-size:11.5px}
+  #status{flex:1 1 auto;min-height:0;margin-top:0;font-size:10.5px}
+}
+/* layar landscape sangat sempit: panel samping lebih ramping lagi */
+@media (max-height:520px) and (max-width:700px) and (pointer:coarse) and (orientation:landscape){
+  .workbench{grid-template-columns:118px minmax(0,1fr) 140px}
+  .track{height:19px}.clip{height:15px}
 }
 </style>
 </head>
@@ -2031,6 +2057,9 @@ renderTimeline();draw();
   addEventListener("keydown",e=>{if(e.key==="Escape")closeSheets()});
   const onChange=()=>{if(!mq.matches)closeSheets()};
   if(mq.addEventListener)mq.addEventListener("change",onChange);
+  const mqLand=matchMedia("(max-height:520px) and (pointer:coarse) and (orientation:landscape)");
+  const onLand=()=>{if(mqLand.matches)closeSheets()};
+  if(mqLand.addEventListener)mqLand.addEventListener("change",onLand);
 })();
 </script>
 </body>
