@@ -11,7 +11,8 @@ Editor video di browser oleh **Duha / DWDA** (Lombok Timur). Satu file `index.ht
 - Teks overlay: isi, ukuran, posisi tegak, warna
 - Filter CSS per klip (Vivid, Vintage, Hitam Putih, Kontras, Soft, Neon, Negatif)
 - Kecepatan 0,25×–3× dan volume per klip
-- **Zoom Ikuti Kursor**: nyalakan toggle-nya, atur level 1,2×–3×, lalu gerakkan mouse di atas pratinjau — kanvas memperbesar area mengikuti kursor dengan gerakan halus dan tetap di dalam batas frame. **Klik** di pratinjau untuk menampilkan penuh area yang diklik: zoom masuk 3× ke titik klik, tahan sebentar, lalu kembali halus. Berlaku di pratinjau dan ikut terekam saat ekspor (gerakkan/klik kursor selama ekspor untuk mengarahkan zoom-nya)
+- **Zoom Ikuti Kursor Video**: untuk video rekaman layar. Nyalakan toggle-nya dan atur level 1,2×–3× — editor mendeteksi otomatis panah kursor putih **di dalam video** (bukan mouse editor) dari analisis frame, lalu zoom kanvas mengikuti posisi kursor itu dengan gerakan halus dan tetap di dalam batas frame. Saat kursor video berhenti sesudah bergerak atau tampilan di titiknya berubah (tanda klik), zoom masuk lebih penuh (3×) fokus ke titik klik, tahan sebentar, lalu kembali halus. Status deteksi tampil di samping slider. Berlaku di pratinjau dan ikut terekam saat ekspor real-time.
+  - Batas deteksi: bekerja untuk panah standar putih bertepi hitam pada rekaman layar yang cukup tajam. Kursor bentuk lain (tangan, I-beam teks, kursor berwarna/besar, kursor yang disembunyikan perekam), video buram/terkompresi berat, atau latar putih terang bisa membuat deteksi meleset atau hilang sesaat; bila hilang lebih dari sesaat zoom kembali halus ke tengah. Deteksi klik bersifat perkiraan dari berhentinya kursor/perubahan tampilan, bukan data klik asli dari rekaman.
 - Ekspor + unduh hasil langsung dari browser
 - Mobile-first, tombol besar, menghormati safe-area/status bar
 
@@ -29,3 +30,20 @@ Editor video di browser oleh **Duha / DWDA** (Lombok Timur). Satu file `index.ht
 2. Ketuk **Impor Video / Foto / Audio**, pilih berkas.
 3. Atur klip di timeline, tambah teks/filter sesuai kebutuhan.
 4. Ketuk **Ekspor & Unduh Video**, tunggu sampai selesai, berkas hasil terunduh.
+
+## Tampilan desktop & fitur profesional
+
+Layout utama **desktop**: toolbar atas (bahasa ID/EN, template, simpan/buka proyek), panel kiri Media, pratinjau tengah besar, panel kanan Properti, timeline lebar di bawah. Panel kiri/kanan bisa di-resize dengan menyeret pembatasnya, timeline bisa ditarik tingginya. Di layar kecil layout menyusut bertumpuk, tetapi prioritasnya desktop.
+
+- **Multi-track**: Video/Foto, Overlay, Audio, Teks, Subtitle. Klip visual dijadikan overlay lewat panel kanan (posisi X/Y, skala, opasitas).
+- **Keyframe** posisi/skala/opasitas untuk teks & overlay: atur nilai, ketuk "Keyframe di Playhead", ulangi di waktu lain — nilai diinterpolasi halus.
+- **Transisi masuk** fade/slide/zoom per klip dengan durasi.
+- **Color grading**: brightness, contrast, saturation, temperature, vignette, di luar filter preset.
+- **Subtitle** manual + impor berkas `.srt`.
+- **Chroma key**: hapus background satu warna pada overlay (warna kunci + toleransi). Hasil terbaik pada background polos merata; tepi rambut/objek semi-transparan bisa kasar.
+- **Stabilisasi sederhana**: crop 7% + estimasi geser global antarframe yang dihaluskan. Membantu goyangan kecil; bukan pengganti gimbal/stabilisasi profesional, gerakan besar/rolling shutter tidak teratasi.
+- **Audio mixing**: volume per klip + fade in/out per klip.
+- **Template proyek**: YouTube Landscape, TikTok/Reels Portrait, Promo UMKM, Tutorial Rekaman Layar (rasio + teks pembuka/penutup; template tutorial menyalakan Zoom Ikuti Kursor Video).
+- **Simpan/buka proyek JSON + autosave localStorage**: yang disimpan metadata klip, teks, subtitle, keyframe, grading, dsb. Berkas media (video/foto/audio) **tidak** ikut tersimpan — saat proyek dibuka, impor ulang media dengan nama berkas yang sama dan klipnya pulih otomatis.
+- **Ekspor**: pilihan resolusi (480p/720p/1080p/ikuti kanvas), FPS 24/30/60, bitrate. Tetap real-time via MediaRecorder (lihat batas ekspor di atas); FPS/resolusi tinggi membebani perangkat dan hasil akhir mengikuti kemampuan browser.
+- **Multi-bahasa** Indonesia/English untuk label utama antarmuka.
