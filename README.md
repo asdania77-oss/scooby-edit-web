@@ -29,17 +29,18 @@ Editor video di browser oleh **Duha / DWDA** (Lombok Timur). Satu file `index.ht
 1. Buka halaman web-nya.
 2. Ketuk **Impor Video / Foto / Audio**, pilih berkas.
 3. Atur klip di timeline, tambah teks/filter sesuai kebutuhan.
-4. Ketuk **Ekspor & Unduh Video**, tunggu sampai selesai, berkas hasil terunduh.
+4. Di panel kanan klik tombol **Ekspor** untuk membuka isinya, lalu ketuk **Ekspor & Unduh Video**, tunggu sampai selesai, berkas hasil terunduh.
 
 ## Tampilan desktop & fitur profesional
 
-Layout utama **desktop**: toolbar atas ramping dengan satu tombol kecil titik tiga (⋮) di pojok kanan atas — klik untuk membuka menu bahasa ID/EN, template, dan simpan/buka proyek — panel kiri Media, pratinjau tengah besar, panel kanan Properti, timeline lebar di bawah. Semua panel bisa di-resize: seret handle ⋮ di antara panel kiri/pratinjau/panel kanan untuk lebarnya, handle ⋯ di bawah pratinjau untuk tinggi pratinjau, dan handle ⋯ di atas timeline untuk tinggi timeline; isi menyesuaikan tetap di dalam frame dan ukuran tersimpan di browser. Di layar kecil layout menyusut bertumpuk, tetapi prioritasnya desktop.
+Layout utama **desktop**: toolbar atas ramping dengan satu tombol kecil titik tiga (⋮) di pojok kanan atas — klik untuk membuka menu bahasa ID/EN, template, dan simpan/buka proyek — panel kiri Media, pratinjau tengah besar, panel kanan Properti, dan timeline lebar rapat langsung di bawah kanvas + tombol transport (tanpa ruang kosong besar; panel samping menggulir di dalam tingginya sendiri). Semua panel bisa di-resize: seret handle ⋮ di antara panel kiri/pratinjau/panel kanan untuk lebarnya, handle ⋯ di bawah pratinjau untuk tinggi pratinjau, dan handle ⋯ di atas timeline untuk tinggi timeline; isi menyesuaikan tetap di dalam frame dan ukuran tersimpan di browser. Di layar kecil layout menyusut bertumpuk, tetapi prioritasnya desktop.
 
+- **Panel kanan daftar tombol (accordion)**: fitur panel Klip Terpilih tidak tampil semua memanjang. Tiap fitur satu baris tombol — Klip Terpilih (dasar: filter, kecepatan, volume, teks), Overlay & Transform, Keyframe Animasi, Transisi Masuk, Color Grading, Chroma Key, Stabilisasi, Audio, Ekspor. Klik tombolnya untuk menampilkan isi fitur itu, klik lagi untuk menyembunyikan. Saat halaman dibuka, semua tertutup kecuali dasar klip (Klip Terpilih) yang terbuka.
 - **Multi-track**: Video/Foto, Overlay, Audio, Teks, Subtitle. Klip visual dijadikan overlay lewat panel kanan (posisi X/Y, skala, opasitas).
 - **Keyframe** posisi/skala/opasitas untuk teks & overlay: atur nilai, ketuk "Keyframe di Playhead", ulangi di waktu lain — nilai diinterpolasi halus.
 - **Transisi masuk** fade/slide/zoom per klip dengan durasi.
 - **Color grading**: brightness, contrast, saturation, temperature, vignette, di luar filter preset.
-- **Subtitle** manual + impor berkas `.srt`.
+- **Subtitle** manual + impor berkas `.srt`. Klik subtitle yang tampil di pratinjau, atau klik klip subtitle di timeline (tanpa menyeret), untuk memilihnya dan membuka editor teks langsung di atas pratinjau — ubah kata-katanya dan perubahan langsung tampil di kanvas, timeline, dan panel properti; tekan Enter/Selesai untuk menutup. Subtitle digambar sesudah transform Zoom Ikuti Kursor Video, jadi selalu tampil penuh di bagian bawah frame dan tidak kepotong zoom (termasuk saat ekspor); teks panjang otomatis membungkus ke baris berikutnya.
 - **Chroma key**: hapus background satu warna pada overlay (warna kunci + toleransi). Hasil terbaik pada background polos merata; tepi rambut/objek semi-transparan bisa kasar.
 - **Stabilisasi sederhana**: crop 7% + estimasi geser global antarframe yang dihaluskan. Membantu goyangan kecil; bukan pengganti gimbal/stabilisasi profesional, gerakan besar/rolling shutter tidak teratasi.
 - **Audio mixing**: volume per klip + fade in/out per klip.
