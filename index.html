@@ -49,8 +49,8 @@ main{max-width:none;margin:0 auto;padding:6px}
 #subEditor{position:absolute;left:50%;transform:translateX(-50%);bottom:12%;width:min(680px,92%);z-index:8;background:rgba(13,17,23,.94);border:1px solid var(--acc);border-radius:12px;padding:10px;box-shadow:0 12px 34px rgba(0,0,0,.55)}
 #subEditor[hidden]{display:none}
 #subEditor label{margin:0 0 6px;color:var(--txt);font-weight:700}
-#subEditor .subrow{display:flex;gap:8px}#subEditor input{flex:1;min-width:0}#subEditor button{flex:0 0 auto;min-height:44px}
-canvas#view{display:block;width:100%;height:var(--previewH,46vh);object-fit:contain;background:#000;margin:0 auto}
+#subEditor .subrow{display:flex;gap:8px;flex-wrap:wrap}#subEditor select{flex:1;min-width:130px;min-height:40px}#subEditor .subpreset{margin-top:8px}#subEditor input{flex:1;min-width:0}#subEditor button{flex:0 0 auto;min-height:44px}
+canvas#view{display:block;width:100%;height:var(--previewH,46vh);object-fit:contain;background:#000;margin:0 auto;touch-action:none;user-select:none}
 .transport{display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--panel);flex-wrap:wrap}
 .transport button,.transport select{min-height:38px;padding:6px 10px}.transport input[type=range]{height:26px}
 button,select,input[type=text]{font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
@@ -312,10 +312,26 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
   <div class="stagewrap">
   <div class="stage">
     <div class="previewwrap">
-    <canvas id="view" width="1280" height="720" title="Klik subtitle di pratinjau untuk mengedit teksnya"></canvas>
+    <canvas id="view" width="1280" height="720" title="Klik media untuk memilih, seret untuk memindah, seret handle untuk resize, cubit dua jari di HP. Klik subtitle untuk mengedit teksnya"></canvas>
     <div id="subEditor" hidden>
       <label for="subText">✏️ Edit subtitle</label>
       <div class="subrow"><input type="text" id="subText" placeholder="Tulis subtitle di sini"><button id="subDone" class="primary">Selesai</button></div>
+      <div class="subrow subpreset">
+        <select id="subMode" aria-label="Preset warna subtitle" title="Preset warna subtitle">
+          <option value="none">🎨 Warna: biasa</option>
+          <option value="bergerak">🌈 Berwarna bergerak tiap kata</option>
+          <option value="terakhir">🎯 Hanya kata terakhir tiap kalimat</option>
+          <option value="semua">✨ Semua kata, semua kalimat</option>
+        </select>
+        <select id="subAnim" aria-label="Animasi subtitle" title="Animasi subtitle">
+          <option value="none">Animasi: tidak ada</option>
+          <option value="pop">💥 Pop</option>
+          <option value="fade">🌫️ Fade</option>
+          <option value="slide">↗️ Slide</option>
+          <option value="neon">💡 Neon</option>
+        </select>
+        <button id="subApplyAll" title="Terapkan preset ini ke semua klip subtitle">Terapkan ke Semua</button>
+      </div>
     </div>
     </div>
     <div class="transport">
@@ -585,10 +601,9 @@ function detectVideoCursor(v){
   // petakan posisi sumber -> kanvas (perhitungkan crop drawCover).
   // Sengaja TIDAK di-clamp ke 0..1: titik kursor harus persis di tengah
   // kanvas walau dekat/di luar tepi crop; sisanya background hitam.
-  const vw=v.el.videoWidth,vh=v.el.videoHeight;
-  const s=Math.max(canvas.width/vw,canvas.height/vh),dw=vw*s,dh=vh*s;
-  const nx=((canvas.width-dw)/2+(best.x/W)*dw)/canvas.width;
-  const ny=((canvas.height-dh)/2+(best.y/H)*dh)/canvas.height;
+  const mr=mediaRect(v,v.el,{noStabilize:true});
+  const nx=(mr.x+(best.x/W)*mr.w)/canvas.width;
+  const ny=(mr.y+(best.y/H)*mr.h)/canvas.height;
   if(zoomTargetAt&&now>zoomTargetAt){
     const dts=(now-zoomTargetAt)/1000;
     if(dts>0.005&&dts<0.5){
@@ -746,7 +761,9 @@ function drawCover(el){
   const s=Math.max(canvas.width/vw,canvas.height/vh),w=vw*s,h=vh*s;
   ctx.drawImage(el,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
 }
+let mediaHits=[],frameHandles=[];
 function draw(){
+  mediaHits=[];frameHandles=[];
   ctx.filter="none";ctx.globalAlpha=1;ctx.fillStyle="#000";ctx.fillRect(0,0,canvas.width,canvas.height);
   const v=activeAt(playhead);
   if(zoomOn)detectVideoCursor(v);
@@ -760,13 +777,10 @@ function draw(){
     ctx.translate(-zoomX*canvas.width,-zoomY*canvas.height);
   }
   if(v&&v.el){
-    ensureClip(v);const tr=transAt(v,playhead),kf=kfAt(v,playhead);
-    ctx.save();ctx.globalAlpha=tr.alpha*kf.opacity;
-    ctx.translate(tr.dx,0);
-    const sc=tr.scale*(v.stabilize?1.07:1);
-    if(sc!==1){ctx.translate(canvas.width/2,canvas.height/2);ctx.scale(sc,sc);ctx.translate(-canvas.width/2,-canvas.height/2)}
-    if(v.stabilize){const[ox,oy]=stabilizeOffset(v);ctx.translate(ox,oy)}
-    try{drawClipSource(v,v.el,0,0,canvas.width,canvas.height,true)}catch(e){}
+    ensureClip(v);const rect=mediaRect(v,v.el);
+    mediaHits.push({id:v.id,rect,display:displayRect(rect)});
+    ctx.save();ctx.globalAlpha=rect.alpha;
+    try{drawClipSource(v,v.el,rect.x,rect.y,rect.w,rect.h,false)}catch(e){}
     ctx.filter="none";ctx.restore();
     if(v.grade.temp){ctx.fillStyle=v.grade.temp>0?"rgba(255,140,0,"+(v.grade.temp*0.14)+")":"rgba(60,120,255,"+(-v.grade.temp*0.14)+")";ctx.fillRect(-canvas.width,-canvas.height,canvas.width*3,canvas.height*3)}
     if(v.grade.vig){const gr=ctx.createRadialGradient(canvas.width/2,canvas.height/2,Math.min(canvas.width,canvas.height)*0.35,canvas.width/2,canvas.height/2,Math.max(canvas.width,canvas.height)*0.75);
@@ -779,10 +793,10 @@ function draw(){
     const src=c.chroma.on?chromaSource(c):c.el;
     const vw=src.videoWidth||src.naturalWidth||src.width,vh=src.videoHeight||src.naturalHeight||src.height;
     if(!vw||!vh)continue;
-    const base=Math.min(canvas.width/vw,canvas.height/vh)*0.5*kf.scale*tr.scale;
-    const w=vw*base,h=vh*base;
-    ctx.save();ctx.globalAlpha=tr.alpha*kf.opacity;
-    try{drawClipSource(c,src,canvas.width*kf.x/100-w/2+tr.dx,canvas.height*kf.y/100-h/2,w,h,false)}catch(e){}
+    const rect=mediaRect(c,src);
+    mediaHits.push({id:c.id,rect,display:displayRect(rect)});
+    ctx.save();ctx.globalAlpha=rect.alpha;
+    try{drawClipSource(c,src,rect.x,rect.y,rect.w,rect.h,false)}catch(e){}
     ctx.filter="none";ctx.restore();
   }
   for(const c of clips.filter(x=>x.type==="text"&&playhead>=x.start&&playhead<x.start+dur(x))){
@@ -796,6 +810,7 @@ function draw(){
     ctx.restore();
   }
   ctx.restore();ctx.globalAlpha=1;
+  drawMediaFrame(); // bingkai resize media terpilih (tidak ikut ekspor)
   drawSubtitles(); // sesudah transform zoom: selalu di bawah frame, tidak kepotong zoom kursor
   if(zoomMoving||Date.now()<punchUntil)scheduleZoomDraw();
 }
@@ -1004,6 +1019,7 @@ function ensureClip(c){
   c.overlay=!!c.overlay;c.stabilize=!!c.stabilize;
   c.look=c.look||"none";c.lookInt=c.lookInt==null?1:c.lookInt;
   c.fx=c.fx||"none";c.fxInt=c.fxInt==null?0.6:c.fxInt;
+  c.subMode=c.subMode||"none";c.subAnim=c.subAnim||"none";
   c.lutId=c.lutId||null;c.lutName=c.lutName||"";c.lutInt=c.lutInt==null?1:c.lutInt;
   return c;
 }
@@ -1030,11 +1046,12 @@ clips.forEach(ensureClip);
   <div class="fxgrid" id="fxGrid"></div>
   <label>Intensitas efek: <span id="fxIntVal">60%</span></label>
   <input type="range" id="fxInt" min="0" max="1" step="0.05" value="0.6">
-  <h2>Overlay &amp; Transform</h2>
+  <h2>Transform Media</h2>
   <label><input type="checkbox" id="pOverlay"> Jadikan overlay (jalur Overlay)</label>
-  <label>Posisi X %</label><input type="range" id="pX" min="0" max="100" value="50">
-  <label>Posisi Y %</label><input type="range" id="pY" min="0" max="100" value="50">
-  <label>Skala</label><input type="range" id="pScale" min="0.1" max="2" step="0.05" value="1">
+  <div class="note">Media utama &amp; overlay bisa diatur langsung di kanvas: klik media, seret tengahnya untuk memindah, seret handle pojok/sisi untuk resize proporsional, atau cubit dua jari di HP.</div>
+  <label>Posisi X %</label><input type="range" id="pX" min="-50" max="150" value="50">
+  <label>Posisi Y %</label><input type="range" id="pY" min="-50" max="150" value="50">
+  <label>Skala</label><input type="range" id="pScale" min="0.05" max="4" step="0.01" value="1">
   <label>Opasitas</label><input type="range" id="pOpacity" min="0" max="1" step="0.05" value="1">
   <h2>Keyframe Animasi</h2>
   <div class="row"><button id="btnKeyframe">◆ Keyframe di Playhead</button><button id="btnKfClear">Hapus Keyframe</button></div>
@@ -1064,7 +1081,7 @@ clips.forEach(ensureClip);
    tombol, klik untuk menampilkan isinya, klik lagi untuk menyembunyikan.
    Default semua tertutup kecuali dasar klip ("Klip Terpilih"). */
 (function(){
-  const icons={"Klip Terpilih":"🎞️","Filter & Warna":"🌈","Efek":"🪄","Overlay & Transform":"🧩","Keyframe Animasi":"◆","Transisi Masuk":"✨","Color Grading":"🎨","Chroma Key":"🟩","Stabilisasi":"🎥","Audio":"🎚️","Ekspor":"⬇️"};
+  const icons={"Klip Terpilih":"🎞️","Filter & Warna":"🌈","Efek":"🪄","Transform Media":"🧩","Keyframe Animasi":"◆","Transisi Masuk":"✨","Color Grading":"🎨","Chroma Key":"🟩","Stabilisasi":"🎥","Audio":"🎚️","Ekspor":"⬇️"};
   let seq=0;
   function accordionize(parent){
     if(!parent)return;
@@ -1115,6 +1132,131 @@ function transAt(c,t){
   if(c.trans.type==="fade")return{alpha:p,dx:0,scale:1};
   if(c.trans.type==="slide")return{alpha:1,dx:(1-p)*canvas.width*0.6,scale:1};
   return{alpha:p,dx:0,scale:0.6+0.4*p};
+}
+/* ---------- transform media langsung di kanvas ----------
+   Media utama (video/foto) dan overlay memakai model yang sama:
+   x/y2 = posisi tengah (% kanvas), scale = skala terhadap ukuran dasar.
+   Ukuran dasar media utama = cover memenuhi kanvas (tampilan lama),
+   overlay = fit 50% kanvas. Jadi proyek lama tampil persis seperti
+   sebelumnya, dan resize/pindah berlaku di pratinjau maupun ekspor. */
+function mediaDims(src){
+  const vw=src&&(src.videoWidth||src.naturalWidth||src.width);
+  const vh=src&&(src.videoHeight||src.naturalHeight||src.height);
+  return vw&&vh?{vw,vh}:null;
+}
+function mediaRect(c,src,opts){
+  ensureClip(c);src=src||c.el;
+  const d=mediaDims(src)||{vw:canvas.width,vh:canvas.height};
+  const kf=kfAt(c,playhead),tr=transAt(c,playhead);
+  let baseW,baseH;
+  if(c.overlay){
+    const base=Math.min(canvas.width/d.vw,canvas.height/d.vh)*0.5;
+    baseW=d.vw*base;baseH=d.vh*base;
+  }else{
+    const sc0=Math.max(canvas.width/d.vw,canvas.height/d.vh);
+    baseW=d.vw*sc0;baseH=d.vh*sc0;
+  }
+  const stab=!c.overlay&&c.stabilize&&!(opts&&opts.noStabilize);
+  const extra=tr.scale*(stab?1.07:1); // skala transisi/stabilisasi saja
+  const w=baseW*kf.scale*extra,h=baseH*kf.scale*extra;
+  let cx=canvas.width*kf.x/100+tr.dx,cy=canvas.height*kf.y/100;
+  if(!c.overlay&&extra!==1){
+    // transisi zoom & stabilisasi media utama berpusat di tengah kanvas
+    // (perilaku lama). Skala pengguna sendiri berpusat di tengah media,
+    // jadi posisi X/Y selalu berarti posisi tengah media yang sebenarnya.
+    cx=canvas.width/2+(cx-canvas.width/2)*extra;
+    cy=canvas.height/2+(cy-canvas.height/2)*extra;
+    if(stab){const[ox,oy]=stabilizeOffset(c);cx+=ox*extra;cy+=oy*extra}
+  }
+  return{x:cx-w/2,y:cy-h/2,w,h,cx,cy,baseW,baseH,alpha:tr.alpha*kf.opacity,kf,tr};
+}
+/* Rect tampil sesudah Zoom Ikuti Kursor Video (untuk bingkai & hit-test). */
+function displayRect(r){
+  if(zoomZ<=1.001)return{x:r.x,y:r.y,w:r.w,h:r.h,cx:r.cx,cy:r.cy};
+  const a=zoomPointToCanvas(r.x,r.y,zoomX,zoomY,zoomZ,canvas.width,canvas.height);
+  return{x:a.x,y:a.y,w:r.w*zoomZ,h:r.h*zoomZ,cx:a.x+r.w*zoomZ/2,cy:a.y+r.h*zoomZ/2};
+}
+const HANDLE_DEFS=[["nw",0,0,"nwse-resize"],["n",.5,0,"ns-resize"],["ne",1,0,"nesw-resize"],
+  ["e",1,.5,"ew-resize"],["se",1,1,"nwse-resize"],["s",.5,1,"ns-resize"],
+  ["sw",0,1,"nesw-resize"],["w",0,.5,"ew-resize"]];
+function canvasCssScale(){
+  const r=canvas.getBoundingClientRect();
+  return Math.min(r.width/canvas.width,r.height/canvas.height)||1;
+}
+function drawMediaFrame(){
+  frameHandles=[];
+  if(exporting)return;
+  const hit=[...mediaHits].reverse().find(h=>h.id===selId);
+  if(!hit)return;
+  const r=hit.display,unit=1/canvasCssScale(); // 1px CSS dalam satuan kanvas
+  ctx.save();
+  ctx.strokeStyle="#ff7a1a";ctx.lineWidth=Math.max(1.5,2*unit);
+  ctx.shadowColor="rgba(0,0,0,.8)";ctx.shadowBlur=4*unit;
+  ctx.strokeRect(r.x,r.y,r.w,r.h);
+  const hs=Math.max(9*unit,Math.min(18*unit,Math.min(r.w,r.h)*0.18||9*unit));
+  for(const[name,fx,fy,cursor]of HANDLE_DEFS){
+    const hx=Math.max(hs/2,Math.min(canvas.width-hs/2,r.x+r.w*fx));
+    const hy=Math.max(hs/2,Math.min(canvas.height-hs/2,r.y+r.h*fy));
+    frameHandles.push({name,x:hx,y:hy,cursor,radius:Math.max(hs,14*unit)});
+    ctx.fillStyle="#fff";ctx.strokeStyle="#ff7a1a";ctx.lineWidth=Math.max(1.5,2*unit);
+    ctx.beginPath();ctx.rect(hx-hs/2,hy-hs/2,hs,hs);ctx.fill();ctx.stroke();
+  }
+  ctx.restore();
+}
+/* Geometri resize proporsional: handle pojok berjangkar di pojok lawan,
+   handle sisi berjangkar di sisi lawan (tengah sisi itu tetap). */
+function desiredResizeRect(start,handle,p,minW,startPoint){
+  const aspect=start.w/start.h,x0=start.x,y0=start.y,x1=start.x+start.w,y1=start.y+start.h;
+  const cx=start.x+start.w/2,cy=start.y+start.h/2;
+  const dx=startPoint?p.x-startPoint.x:0,dy=startPoint?p.y-startPoint.y:0;
+  let dw;
+  if(startPoint){
+    const dom=(a,b)=>Math.abs(a)>=Math.abs(b)?a:b; // handle mengikuti arah seret dominan
+    if(handle==="se")dw=dom(dx,dy*aspect);
+    else if(handle==="nw")dw=dom(-dx,-dy*aspect);
+    else if(handle==="ne")dw=dom(dx,-dy*aspect);
+    else if(handle==="sw")dw=dom(-dx,dy*aspect);
+    else if(handle==="e")dw=dx;
+    else if(handle==="w")dw=-dx;
+    else if(handle==="s")dw=dy*aspect;
+    else dw=-dy*aspect; // n
+  }else if(handle==="se"||handle==="nw"||handle==="ne"||handle==="sw"){
+    const ax=handle.includes("e")?x0:x1,ay=handle.includes("s")?y0:y1;
+    dw=Math.max(Math.abs(p.x-ax),Math.abs(p.y-ay)*aspect)-start.w;
+  }else if(handle==="e")dw=p.x-x1;
+  else if(handle==="w")dw=x0-p.x;
+  else if(handle==="s")dw=(p.y-y1)*aspect;
+  else dw=(y0-p.y)*aspect;
+  const w=Math.max(minW,start.w+dw),h=w/aspect;
+  let x,y;
+  if(handle==="se"){x=x0;y=y0}
+  else if(handle==="nw"){x=x1-w;y=y1-h}
+  else if(handle==="ne"){x=x0;y=y1-h}
+  else if(handle==="sw"){x=x1-w;y=y0}
+  else if(handle==="e"){x=x0;y=cy-h/2}
+  else if(handle==="w"){x=x1-w;y=cy-h/2}
+  else if(handle==="s"){x=cx-w/2;y=y0}
+  else{x=cx-w/2;y=y1-h} // n
+  return{x,y,w,h,cx:x+w/2,cy:y+h/2};
+}
+function clampMediaTransform(t){
+  return{x:Math.max(-50,Math.min(150,t.x)),
+         y:Math.max(-50,Math.min(150,t.y)),
+         scale:Math.max(0.03,Math.min(5,t.scale))};
+}
+/* Terapkan posisi/skala baru. Bila klip punya keyframe, keyframe di
+   playhead dibuat/diperbarui supaya hasil seretan langsung terlihat. */
+function setMediaTransform(c,t){
+  ensureClip(c);const v=clampMediaTransform(t);
+  c.x=v.x;c.y2=v.y;c.scale=v.scale;
+  if(c.keyframes.length){
+    const lt=Math.max(0,playhead-c.start);
+    const cur=kfAt(c,playhead);
+    c.keyframes=c.keyframes.filter(k=>Math.abs(k.t-lt)>0.05);
+    c.keyframes.push({t:lt,x:v.x,y:v.y,scale:v.scale,opacity:cur.opacity});
+    c.keyframes.sort((a,b)=>a.t-b.t);
+  }
+  return v;
 }
 function gradeFilter(c){
   const g=c.grade||{b:1,ct:1,s:1};
@@ -1520,8 +1662,10 @@ function syncLookPanel(c){
   };
 })();
 /* subtitle */
+function lastSubPreset(){const p=[...clips].reverse().find(x=>x.type==="subtitle"&&(x.subMode!=="none"||x.subAnim!=="none"));
+  return p?{subMode:p.subMode,subAnim:p.subAnim}:{subMode:"none",subAnim:"none"}}
 function addSubtitle(text,start,durS){
-  const c=ensureClip({id:uid++,type:"subtitle",name:text||"Subtitle di sini",text:text||"Subtitle di sini",start:start==null?playhead:start,trimStart:0,trimEnd:durS||3,speed:1,volume:1,filter:"none",size:40,y:92,color:"#ffffff",el:null});
+  const c=ensureClip({id:uid++,type:"subtitle",name:text||"Subtitle di sini",text:text||"Subtitle di sini",start:start==null?playhead:start,trimStart:0,trimEnd:durS||3,speed:1,volume:1,filter:"none",size:40,y:92,color:"#ffffff",el:null,...lastSubPreset()});
   clips.push(c);selId=c.id;renderTimeline();syncPanel();draw();autosave();return c;
 }
 $("btnSub").onclick=()=>{const c=addSubtitle();status("Subtitle ditambahkan — klik subtitle di pratinjau/timeline untuk mengedit teksnya.");openSubtitleEditor(c)};
@@ -1783,7 +1927,7 @@ async function startWhisperAutoSubtitle(){
         const durS=Math.max(0.6,(seg.end-seg.start)/speed);
         const sub=ensureClip({id:uid++,type:"subtitle",name:seg.text,text:seg.text,
           start,trimStart:0,trimEnd:durS,speed:1,volume:1,filter:"none",
-          size:40,y:92,color:"#ffffff",el:null});
+          size:40,y:92,color:"#ffffff",el:null,...lastSubPreset()});
         clips.push(sub);if(!first)first=sub;made++;
       }
     }
@@ -1818,24 +1962,84 @@ function wrapSubtitle(text,maxW){
   if(line)lines.push(line);
   return lines.length?lines:[""];
 }
+const SUB_PALETTE=["#ffd60a","#ff5d8f","#4cc9f0","#80ed99","#ff9f1c","#c77dff","#ff6b6b","#90f1ef"];
+function subWords(text){
+  const raw=String(text||"").split(/\s+/).filter(Boolean);
+  return raw.map((w,i)=>({w,i,last:/[.!?…]["'”’)]*$/.test(w)||i===raw.length-1}));
+}
 function drawSubtitles(){
   subHits=[];
   const act=clips.filter(x=>x.type==="subtitle"&&playhead>=x.start&&playhead<x.start+dur(x));
-  canvas.style.cursor=act.length?"pointer":"";
   let bottom=canvas.height*0.965;
+  const animating=playing||exporting;
   for(let i=act.length-1;i>=0;i--){
-    const c=act[i],fs=Math.max(20,Math.round(canvas.height*0.045)),lh=fs*1.28,padX=16,padY=9;
-    ctx.save();ctx.font="700 "+fs+"px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
-    const lines=wrapSubtitle(c.text,canvas.width*0.88);
-    const tw=Math.max(...lines.map(l=>ctx.measureText(l).width));
-    const w=Math.min(canvas.width*0.94,tw+padX*2),h=lines.length*lh+padY*2;
+    const c=act[i];ensureClip(c);
+    const mode=c.subMode||"none",anim=c.subAnim||"none";
+    const big=mode!=="none";
+    const fs=Math.max(20,Math.round(canvas.height*(big?0.052:0.045))),lh=fs*1.3,padX=16,padY=9;
+    const words=subWords(c.text);
+    const prog=Math.min(1,Math.max(0,(playhead-c.start)/Math.max(0.01,dur(c))));
+    const activeIdx=words.length?Math.min(words.length-1,Math.floor(prog*words.length)):-1;
+    ctx.save();
+    ctx.font=(big?"900 ":"700 ")+fs+"px system-ui";ctx.textBaseline="middle";
+    const spaceW=ctx.measureText(" ").width;
+    // bungkus per kata
+    const lines=[];let line=[],lineW=0;
+    for(const wd of words){
+      wd.wpx=ctx.measureText(wd.w).width;
+      const add=(line.length?spaceW:0)+wd.wpx;
+      if(line.length&&lineW+add>canvas.width*0.88){lines.push({words:line,w:lineW});line=[wd];lineW=wd.wpx}
+      else{line.push(wd);lineW+=add}
+    }
+    if(line.length)lines.push({words:line,w:lineW});
+    if(!lines.length)lines.push({words:[],w:0});
+    const tw=Math.max(...lines.map(l=>l.w));
+    const w=Math.min(canvas.width*0.96,tw+padX*2),h=lines.length*lh+padY*2;
     const x=(canvas.width-w)/2,y=bottom-h;
-    ctx.fillStyle="rgba(0,0,0,.68)";
+    // animasi masuk klip (fade/slide/pop) saat diputar/diekspor
+    const lt=playhead-c.start,enter=animating?Math.min(1,lt/0.3):1;
+    let clipAlpha=1,clipDy=0,clipScale=1;
+    if(anim==="fade")clipAlpha=enter;
+    else if(anim==="slide")clipDy=(1-enter)*fs*0.9;
+    else if(anim==="pop")clipScale=enter<1?0.7+0.45*Math.sin(enter*Math.PI*0.5)+0.15*Math.sin(enter*Math.PI):1;
+    ctx.globalAlpha=clipAlpha;
+    ctx.translate(canvas.width/2,y+h/2+clipDy);ctx.scale(clipScale,clipScale);ctx.translate(-canvas.width/2,-(y+h/2));
+    ctx.fillStyle=anim==="neon"?"rgba(0,0,0,.82)":"rgba(0,0,0,.68)";
     if(ctx.roundRect){ctx.beginPath();ctx.roundRect(x,y,w,h,10);ctx.fill()}else ctx.fillRect(x,y,w,h);
     if(!exporting&&c.id===selId){ctx.strokeStyle="#ff7a1a";ctx.lineWidth=Math.max(2,canvas.height*0.004);
       if(ctx.roundRect){ctx.beginPath();ctx.roundRect(x,y,w,h,10);ctx.stroke()}else ctx.strokeRect(x,y,w,h)}
-    ctx.fillStyle=c.color||"#fff";
-    lines.forEach((l,j)=>ctx.fillText(l,canvas.width/2,y+padY+lh*(j+0.5)));
+    ctx.textAlign="left";
+    lines.forEach((ln,j)=>{
+      let cx=canvas.width/2-ln.w/2;
+      const cy=y+padY+lh*(j+0.5);
+      for(const wd of ln.words){
+        // kata mana yang berwarna
+        let colored=false,isActive=false;
+        if(mode==="bergerak"){colored=wd.i<=activeIdx;isActive=wd.i===activeIdx}
+        else if(mode==="terakhir"){colored=wd.last;isActive=wd.last&&wd.i<=activeIdx}
+        else if(mode==="semua"){colored=true;isActive=wd.i===activeIdx}
+        // waktu kata ini mulai (perkiraan merata sepanjang klip)
+        const wordStart=words.length?(wd.i/words.length)*dur(c):0;
+        const wt=animating?Math.min(1,Math.max(0,(lt-wordStart)/0.25)):1;
+        let alpha=1,dy=0,scale=1;
+        if(colored&&anim==="fade")alpha=0.25+0.75*wt;
+        else if(colored&&anim==="slide")dy=(1-wt)*fs*0.7;
+        else if(colored&&anim==="pop")scale=wt<1?0.6+0.65*Math.sin(wt*Math.PI*0.5):1;
+        if(isActive&&mode!=="none")scale*=1.18;
+        ctx.save();
+        ctx.globalAlpha=clipAlpha*alpha;
+        ctx.translate(cx+wd.wpx/2,cy+dy);ctx.scale(scale,scale);
+        ctx.font=(big?"900 ":"700 ")+fs+"px system-ui";ctx.textAlign="center";
+        ctx.lineWidth=Math.max(2,fs/(big?7:10));ctx.strokeStyle="rgba(0,0,0,.85)";ctx.lineJoin="round";
+        if(anim==="neon"&&colored){ctx.shadowColor=SUB_PALETTE[wd.i%SUB_PALETTE.length];ctx.shadowBlur=fs*0.55}
+        ctx.strokeText(wd.w,0,0);
+        ctx.fillStyle=colored?SUB_PALETTE[wd.i%SUB_PALETTE.length]:(c.color||"#fff");
+        if(mode==="bergerak"&&wd.i>activeIdx)ctx.globalAlpha=clipAlpha*0.55;
+        ctx.fillText(wd.w,0,0);
+        ctx.restore();
+        cx+=wd.wpx+spaceW;
+      }
+    });
     ctx.restore();
     subHits.push({id:c.id,x,y,w,h});
     bottom=y-canvas.height*0.012;
@@ -1847,7 +2051,7 @@ function openSubtitleEditor(c){
   if(playing)setPlaying(false);
   if(playhead<c.start||playhead>=c.start+dur(c)){playhead=c.start+0.01;seekAll();updatePlayheadUI()}
   renderTimeline();syncPanel();
-  $("subText").value=c.text;$("subEditor").hidden=false;draw();
+  $("subText").value=c.text;ensureClip(c);$("subMode").value=c.subMode;$("subAnim").value=c.subAnim;$("subEditor").hidden=false;draw();
   status("Mengedit subtitle — ubah kata-katanya, perubahan langsung tampil.");
   requestAnimationFrame(()=>{$("subText").focus();$("subText").select()});
 }
@@ -1861,16 +2065,171 @@ $("subText").addEventListener("input",e=>{
 $("subText").addEventListener("keydown",e=>{
   if(e.key==="Enter"||e.key==="Escape"){e.preventDefault();closeSubtitleEditor();status("Subtitle disimpan.")}
 });
+
+function applySubPreset(all){
+  const c=clips.find(x=>x.id===editingSubId)||sel();
+  if(!c||c.type!=="subtitle")return;
+  const mode=$("subMode").value,anim=$("subAnim").value;
+  const targets=all?clips.filter(x=>x.type==="subtitle"):[c];
+  for(const t of targets){ensureClip(t);t.subMode=mode;t.subAnim=anim}
+  draw();autosave();
+  status(all?("Preset subtitle diterapkan ke "+targets.length+" klip subtitle.")
+            :"Preset subtitle diterapkan ke klip ini. Klik Terapkan ke Semua untuk semua subtitle.");
+}
+$("subMode").onchange=()=>applySubPreset(false);
+$("subAnim").onchange=()=>applySubPreset(false);
+$("subApplyAll").onclick=()=>applySubPreset(true);
 $("subDone").onclick=()=>{closeSubtitleEditor();status("Subtitle disimpan.")};
-canvas.addEventListener("click",e=>{
-  if(!subHits.length)return;
+/* ---------- interaksi kanvas: subtitle + resize/pindah media ----------
+   Klik subtitle membuka editornya (prioritas teratas). Klik media utama
+   atau overlay memilihnya dan menampilkan bingkai + handle pojok/sisi:
+   seret tengah untuk memindah, seret handle untuk resize proporsional,
+   cubit dua jari (pinch) di HP untuk resize + memindah sekaligus.
+   Berlaku desktop, portrait, dan landscape; hasil tersimpan autosave
+   dan ikut ekspor karena render memakai rect yang sama. */
+function canvasPoint(e){
   const r=canvas.getBoundingClientRect();
-  const sc=Math.min(r.width/canvas.width,r.height/canvas.height);
+  const sc=Math.min(r.width/canvas.width,r.height/canvas.height)||1;
   const dw=canvas.width*sc,dh=canvas.height*sc;
-  const x=(e.clientX-r.left-(r.width-dw)/2)/sc,y=(e.clientY-r.top-(r.height-dh)/2)/sc;
-  const hit=[...subHits].reverse().find(h=>x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h);
-  if(hit){const c=clips.find(k=>k.id===hit.id);if(c)openSubtitleEditor(c)}
+  return{x:(e.clientX-r.left-(r.width-dw)/2)/sc,
+         y:(e.clientY-r.top-(r.height-dh)/2)/sc};
+}
+function subtitleAt(p){
+  return [...subHits].reverse().find(h=>p.x>=h.x&&p.x<=h.x+h.w&&p.y>=h.y&&p.y<=h.y+h.h)||null;
+}
+function handleAt(p){
+  return frameHandles.find(h=>Math.hypot(p.x-h.x,p.y-h.y)<=h.radius)||null;
+}
+function mediaAt(p){
+  // overlay digambar sesudah media utama, jadi periksa dari yang teratas
+  return [...mediaHits].reverse().find(h=>{
+    const r=h.display;return p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h;
+  })||null;
+}
+const canvasPointers=new Map();
+let mediaDrag=null;
+function dragStartTransform(c){
+  const kf=kfAt(c,playhead);
+  return{x:kf.x,y:kf.y,scale:kf.scale};
+}
+function beginMediaDrag(c,mode,handle,p){
+  const hit=mediaHits.find(h=>h.id===c.id);
+  if(!hit)return false;
+  mediaDrag={id:c.id,mode,handle:handle||null,
+    startPoint:p,startRect:{...hit.display},startT:dragStartTransform(c),
+    pinchDist:0,pinchCenter:null,moved:false};
+  return true;
+}
+function applyDragRect(c,desired){
+  const d=mediaDrag,ratio=desired.w/d.startRect.w;
+  const t=clampMediaTransform({x:d.startT.x,y:d.startT.y,scale:d.startT.scale*ratio});
+  const realRatio=t.scale/d.startT.scale;
+  // tengah digeser sebanding rasio yang benar-benar diterima (sesudah clamp)
+  const cx=d.startRect.cx+(desired.cx-d.startRect.cx)*(realRatio/ratio||1);
+  const cy=d.startRect.cy+(desired.cy-d.startRect.cy)*(realRatio/ratio||1);
+  // delta tengah tampil -> satuan kanvas (bagi zoom) -> persen kanvas
+  t.x=d.startT.x+((cx-d.startRect.cx)/zoomZ)/canvas.width*100;
+  t.y=d.startT.y+((cy-d.startRect.cy)/zoomZ)/canvas.height*100;
+  setMediaTransform(c,clampMediaTransform(t));
+}
+function finishMediaDrag(){
+  if(!mediaDrag)return;
+  const c=clips.find(k=>k.id===mediaDrag.id);
+  const moved=mediaDrag.moved;mediaDrag=null;
+  if(c&&moved){
+    syncPanel();draw();autosave();
+    status("Media diatur: posisi "+Math.round(c.x)+"%, "+Math.round(c.y2)+"% • skala "+c.scale.toFixed(2)+"× (tersimpan otomatis).");
+  }
+}
+canvas.addEventListener("pointerdown",e=>{
+  if(exporting)return;
+  const p=canvasPoint(e);
+  canvasPointers.set(e.pointerId,p);
+  try{canvas.setPointerCapture(e.pointerId)}catch(err){}
+  if(canvasPointers.size===2){
+    // jari kedua turun: beralih ke pinch pada media yang sedang disentuh
+    const pts=[...canvasPointers.values()];
+    const mid={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};
+    let c=mediaDrag?clips.find(k=>k.id===mediaDrag.id):null;
+    if(!c){const hit=mediaAt(mid)||mediaHits.find(h=>h.id===selId);
+      if(hit)c=clips.find(k=>k.id===hit.id)}
+    if(c){
+      selId=c.id;renderTimeline();syncPanel();
+      if(beginMediaDrag(c,"pinch",null,mid)){
+        mediaDrag.pinchDist=Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y));
+        mediaDrag.pinchCenter=mid;
+        e.preventDefault();
+      }
+    }
+    return;
+  }
+  if(canvasPointers.size>2)return;
+  const sub=subtitleAt(p);
+  if(sub){const c=clips.find(k=>k.id===sub.id);if(c){e.preventDefault();openSubtitleEditor(c)}return}
+  const handle=handleAt(p);
+  if(handle){
+    const c=clips.find(k=>k.id===selId);
+    if(c&&beginMediaDrag(c,"resize",handle.name,p)){e.preventDefault();canvas.style.cursor=handle.cursor}
+    return;
+  }
+  const hit=mediaAt(p);
+  if(hit){
+    const c=clips.find(k=>k.id===hit.id);if(!c)return;
+    const changed=selId!==c.id;
+    selId=c.id;
+    if(changed){renderTimeline();syncPanel();draw();
+      status("Media terpilih: "+c.name+" — seret tengah untuk memindah, seret handle untuk resize, cubit dua jari di HP.")}
+    if(beginMediaDrag(c,"move",null,p)){e.preventDefault();canvas.style.cursor="move"}
+    return;
+  }
+  if(selId!=null){selId=null;renderTimeline();syncPanel();draw()}
 });
+canvas.addEventListener("pointermove",e=>{
+  const p=canvasPoint(e);
+  if(canvasPointers.has(e.pointerId))canvasPointers.set(e.pointerId,p);
+  if(!mediaDrag){
+    if(e.pointerType==="mouse"&&!e.buttons){
+      const handle=handleAt(p);
+      canvas.style.cursor=subtitleAt(p)?"pointer":handle?handle.cursor:mediaAt(p)?"move":"";
+    }
+    return;
+  }
+  const c=clips.find(k=>k.id===mediaDrag.id);if(!c){mediaDrag=null;return}
+  e.preventDefault();
+  let desired=null;
+  if(mediaDrag.mode==="pinch"){
+    if(canvasPointers.size<2)return;
+    const pts=[...canvasPointers.values()];
+    const mid={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};
+    const dist=Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y));
+    const ratio=dist/mediaDrag.pinchDist,sr=mediaDrag.startRect;
+    desired={x:0,y:0,w:sr.w*ratio,h:sr.h*ratio,
+      cx:sr.cx+(mid.x-mediaDrag.pinchCenter.x),
+      cy:sr.cy+(mid.y-mediaDrag.pinchCenter.y)};
+    desired.x=desired.cx-desired.w/2;desired.y=desired.cy-desired.h/2;
+  }else if(mediaDrag.mode==="resize"){
+    desired=desiredResizeRect(mediaDrag.startRect,mediaDrag.handle,p,
+      Math.max(24,28/canvasCssScale()),mediaDrag.startPoint);
+  }else{ // move
+    const sr=mediaDrag.startRect;
+    desired={...sr,cx:sr.cx+(p.x-mediaDrag.startPoint.x),
+      cy:sr.cy+(p.y-mediaDrag.startPoint.y)};
+    desired.x=desired.cx-desired.w/2;desired.y=desired.cy-desired.h/2;
+  }
+  if(Math.abs(desired.cx-mediaDrag.startRect.cx)>0.5||
+     Math.abs(desired.cy-mediaDrag.startRect.cy)>0.5||
+     Math.abs(desired.w-mediaDrag.startRect.w)>0.5)mediaDrag.moved=true;
+  applyDragRect(c,desired);
+  syncProPanel();draw();autosave();
+});
+function canvasPointerEnd(e){
+  canvasPointers.delete(e.pointerId);
+  if(mediaDrag&&mediaDrag.mode==="pinch"&&canvasPointers.size<2)finishMediaDrag();
+  else if(mediaDrag&&canvasPointers.size===0)finishMediaDrag();
+  if(canvasPointers.size===0)canvas.style.cursor="";
+}
+canvas.addEventListener("pointerup",canvasPointerEnd);
+canvas.addEventListener("pointercancel",canvasPointerEnd);
 function parseSrt(txt){
   const out=[];const blocks=txt.replace(/\r/g,"").split(/\n\n+/);
   const ts=s=>{const m=s.trim().match(/(\d+):(\d+):(\d+)[,.](\d+)/);return m?(+m[1])*3600+(+m[2])*60+(+m[3])+(+m[4])/1000:0};
