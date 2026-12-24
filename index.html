@@ -111,6 +111,76 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
 .fxgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
 .fxgrid button{min-height:40px;padding:7px 8px;font-size:12px;text-align:left;line-height:1.25}
 .fxgrid button.on{outline:2px solid var(--acc);outline-offset:-2px;color:var(--acc);border-color:var(--acc)}
+
+/* ===== Tampilan Android / layar kecil: auto deteksi sentuh + lebar layar =====
+   Desktop tidak berubah; blok ini hanya aktif di HP/tablet kecil. */
+#mobileNav,#sheetBackdrop{display:none}
+@media (max-width:900px) and (pointer:coarse), (max-width:640px){
+  html,body{overflow-x:hidden;max-width:100%}
+  body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  header{top:env(safe-area-inset-top);padding:6px 10px;gap:8px}
+  .logo{width:30px;height:30px;font-size:18px;flex:0 0 auto}
+  h1{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sub{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #btnMenu{width:44px;height:44px;min-height:44px;font-size:20px}
+  .menu{width:min(260px,calc(100vw - 24px))}
+  .menu button,.menu select{min-height:48px}
+  main{padding:4px 4px calc(72px + env(safe-area-inset-bottom))}
+  /* kanvas di atas, timeline rapat tepat di bawahnya */
+  .workbench{display:flex;flex-direction:column}
+  .stagewrap{order:1;width:100%;padding:0}
+  .resizer,.hresizer{display:none!important}
+  canvas#view{height:min(36dvh,62vw)!important;max-height:36dvh}
+  .stage{border-radius:10px}
+  .transport{gap:6px;padding:6px}
+  .transport button,.transport select{min-height:48px;padding:8px 10px}
+  .transport #ratio{flex:1 1 118px;min-width:0}
+  .transport label{font-size:12px!important}
+  .transport input[type=checkbox]{width:24px!important;height:24px!important}
+  .transport input[type=range]{height:40px;min-width:70px}
+  #zoomStatus{flex:1 1 100%}
+  .timelinebar{height:34dvh!important;min-height:210px;margin-top:6px;padding:6px;border-radius:10px}
+  .track{height:48px}
+  .clip{top:5px;height:38px;padding:7px 22px;font-size:12px}
+  .clip .h{width:22px}
+  .tl-actions button{min-height:48px}
+  button,select,input[type=text]{min-height:48px}
+  input[type=range]{height:40px}
+  #proPanel .acc-head{min-height:52px;font-size:14px}
+  #proPanel .acc-body button,#proPanel .acc-body select,#proPanel .acc-body input[type=text]{min-height:48px}
+  .fxgrid button{min-height:48px}
+  footer{display:none}
+  /* panel media & fitur: lembar bawah yang dibuka dari tombol daftar bawah */
+  .sidepanel{position:fixed;left:0;right:0;bottom:0;z-index:80;height:auto;max-height:74dvh;
+    border-radius:16px 16px 0 0;border-bottom:0;padding:14px 12px calc(84px + env(safe-area-inset-bottom));
+    transform:translateY(105%);transition:transform .25s ease;box-shadow:0 -12px 40px rgba(0,0,0,.6);
+    overscroll-behavior:contain}
+  .sidepanel.sheet-open{transform:none}
+  .sidepanel::before{content:"";display:block;width:44px;height:5px;border-radius:3px;background:var(--mut);margin:0 auto 10px;opacity:.6}
+  #sheetBackdrop{display:block;position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);
+    opacity:0;pointer-events:none;transition:opacity .25s ease}
+  #sheetBackdrop.on{opacity:1;pointer-events:auto}
+  #mobileNav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:90;gap:6px;
+    padding:6px 8px calc(6px + env(safe-area-inset-bottom));
+    background:rgba(22,27,34,.97);border-top:1px solid var(--line)}
+  #mobileNav button{flex:1;min-height:52px;font-size:14px;border-radius:12px}
+  #mobileNav button[aria-expanded="true"]{background:var(--acc);border-color:var(--acc);color:#1a0e00}
+  #subEditor{width:94%;bottom:8%}
+}
+/* HP landscape: layar pendek, kanvas + timeline tetap muat rapat */
+@media (max-height:520px) and (pointer:coarse) and (orientation:landscape){
+  header{padding:3px 10px}.logo{width:26px;height:26px;font-size:15px}h1{font-size:15px}.sub{display:none}
+  #btnMenu{width:40px;height:40px;min-height:40px}
+  canvas#view{height:34dvh!important;max-height:34dvh}
+  .transport{flex-wrap:nowrap;overflow-x:auto;padding:4px 6px}
+  .transport button,.transport select{min-height:44px;flex:0 0 auto}
+  .transport #ratio{flex:0 0 128px}
+  #zoomStatus{display:none}
+  .timelinebar{height:36dvh!important;min-height:170px}
+  .sidepanel{max-height:88dvh}
+  main{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+  #mobileNav button{min-height:46px}
+}
 </style>
 </head>
 <body>
@@ -274,6 +344,12 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
       <p class="note">Ekspor berjalan <b>real-time</b> di browser (video diputar sambil direkam), jadi lamanya sama dengan durasi video. Format hasil mengikuti dukungan browser: MP4 bila didukung, kalau tidak WebM. Jangan tutup tab selama ekspor. Semua berkas diproses di perangkatmu, tidak diunggah ke server.</p>
     </section>
 </main>
+<div id="sheetBackdrop" aria-hidden="true"></div>
+<nav id="mobileNav" aria-label="Panel editor">
+  <button id="navMedia" aria-expanded="false" aria-controls="leftPanel">🗂 Media</button>
+  <button id="navFitur" aria-expanded="false" aria-controls="rightPanel">🪄 Fitur</button>
+  <button id="navTimeline">🎞 Timeline</button>
+</nav>
 <footer>SCOOBY EDIT Web • Duha / DWDA • Lombok Timur</footer>
 
 <script>
@@ -1705,6 +1781,29 @@ $("lang").onchange=e=>{const dict=I18N[e.target.value]||I18N.id;
   $("btnPlay").textContent=playing?(e.target.value==="en"?"⏸ Pause":"⏸ Jeda"):(e.target.value==="en"?"▶ Play":"▶ Putar")};
 
 renderTimeline();draw();
+
+/* ---------- tampilan Android: tombol daftar bawah membuka panel media/fitur ---------- */
+(function(){
+  const mq=matchMedia("(max-width:900px) and (pointer:coarse), (max-width:640px)");
+  const panels={left:$("leftPanel"),right:$("rightPanel")};
+  const btns={left:$("navMedia"),right:$("navFitur")};
+  function closeSheets(){
+    for(const k in panels){panels[k].classList.remove("sheet-open");btns[k].setAttribute("aria-expanded","false")}
+    $("sheetBackdrop").classList.remove("on");
+  }
+  function toggle(k){
+    const open=panels[k].classList.contains("sheet-open");
+    closeSheets();
+    if(!open){panels[k].classList.add("sheet-open");btns[k].setAttribute("aria-expanded","true");$("sheetBackdrop").classList.add("on")}
+  }
+  btns.left.onclick=()=>toggle("left");
+  btns.right.onclick=()=>toggle("right");
+  $("navTimeline").onclick=()=>{closeSheets();$("timelineBar").scrollIntoView({behavior:"smooth",block:"start"})};
+  $("sheetBackdrop").onclick=closeSheets;
+  addEventListener("keydown",e=>{if(e.key==="Escape")closeSheets()});
+  const onChange=()=>{if(!mq.matches)closeSheets()};
+  if(mq.addEventListener)mq.addEventListener("change",onChange);
+})();
 </script>
 </body>
 </html>
