@@ -312,7 +312,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
   <div class="stagewrap">
   <div class="stage">
     <div class="previewwrap">
-    <canvas id="view" width="1280" height="720" title="Klik media untuk memilih, seret untuk memindah, seret handle untuk resize, cubit dua jari di HP. Klik subtitle untuk mengedit teksnya"></canvas>
+    <canvas id="view" width="1280" height="720" title="Bingkai resize selalu tampil pada media aktif: seret handle untuk resize, seret tengah untuk memindah, klik media lain untuk memilihnya, cubit dua jari di HP. Klik subtitle untuk mengedit teksnya"></canvas>
     <div id="subEditor" hidden>
       <label for="subText">✏️ Edit subtitle</label>
       <div class="subrow"><input type="text" id="subText" placeholder="Tulis subtitle di sini"><button id="subDone" class="primary">Selesai</button></div>
@@ -761,7 +761,7 @@ function drawCover(el){
   const s=Math.max(canvas.width/vw,canvas.height/vh),w=vw*s,h=vh*s;
   ctx.drawImage(el,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
 }
-let mediaHits=[],frameHandles=[];
+let mediaHits=[],frameHandles=[],frameClipId=null;
 function draw(){
   mediaHits=[];frameHandles=[];
   ctx.filter="none";ctx.globalAlpha=1;ctx.fillStyle="#000";ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -810,7 +810,7 @@ function draw(){
     ctx.restore();
   }
   ctx.restore();ctx.globalAlpha=1;
-  drawMediaFrame(); // bingkai resize media terpilih (tidak ikut ekspor)
+  drawMediaFrame(); // bingkai resize media aktif di playhead (tidak ikut ekspor)
   drawSubtitles(); // sesudah transform zoom: selalu di bawah frame, tidak kepotong zoom kursor
   if(zoomMoving||Date.now()<punchUntil)scheduleZoomDraw();
 }
@@ -1048,7 +1048,7 @@ clips.forEach(ensureClip);
   <input type="range" id="fxInt" min="0" max="1" step="0.05" value="0.6">
   <h2>Transform Media</h2>
   <label><input type="checkbox" id="pOverlay"> Jadikan overlay (jalur Overlay)</label>
-  <div class="note">Media utama &amp; overlay bisa diatur langsung di kanvas: klik media, seret tengahnya untuk memindah, seret handle pojok/sisi untuk resize proporsional, atau cubit dua jari di HP.</div>
+  <div class="note">Media utama &amp; overlay bisa diatur langsung di kanvas: bingkai resize selalu tampil pada media aktif di playhead — seret handle pojok/sisi untuk resize proporsional, seret tengahnya untuk memindah, klik/ketuk media lain untuk memilihnya, atau cubit dua jari di HP.</div>
   <label>Posisi X %</label><input type="range" id="pX" min="-50" max="150" value="50">
   <label>Posisi Y %</label><input type="range" id="pY" min="-50" max="150" value="50">
   <label>Skala</label><input type="range" id="pScale" min="0.05" max="4" step="0.01" value="1">
@@ -1183,23 +1183,63 @@ function canvasCssScale(){
   const r=canvas.getBoundingClientRect();
   return Math.min(r.width/canvas.width,r.height/canvas.height)||1;
 }
+/* Bagian bingkai yang benar-benar terlihat di kanvas. Media cover/zoom
+   sering lebih besar dari kanvas sehingga garis aslinya di luar layar;
+   bingkai digambar pada potongan yang terlihat (inset dari tepi) supaya
+   garis + handle selalu tampak dan bisa diseret (resize berbasis delta). */
+function visibleFrameRect(r,unit){
+  const m=7*unit;
+  const x=Math.max(m,r.x),y=Math.max(m,r.y);
+  const x2=Math.min(canvas.width-m,r.x+r.w),y2=Math.min(canvas.height-m,r.y+r.h);
+  if(x2-x<24*unit||y2-y<24*unit)return null;
+  return{x,y,w:x2-x,h:y2-y};
+}
 function drawMediaFrame(){
-  frameHandles=[];
-  if(exporting)return;
-  const hit=[...mediaHits].reverse().find(h=>h.id===selId);
-  if(!hit)return;
-  const r=hit.display,unit=1/canvasCssScale(); // 1px CSS dalam satuan kanvas
+  frameHandles=[];frameClipId=null;
+  if(exporting||!mediaHits.length)return;
+  /* Bingkai SELALU tampil untuk media aktif di playhead, tanpa harus klik
+     dulu: target = media terpilih bila sedang aktif, selain itu media
+     teratas yang aktif (overlay terakhir, atau media utama). Sebelumnya
+     bingkai hilang begitu yang terpilih subtitle/teks/audio atau playhead
+     pindah ke klip lain. */
+  const target=[...mediaHits].reverse().find(h=>h.id===selId)||mediaHits[mediaHits.length-1];
+  frameClipId=target.id;
+  const unit=1/canvasCssScale(); // 1px CSS dalam satuan kanvas
   ctx.save();
-  ctx.strokeStyle="#ff7a1a";ctx.lineWidth=Math.max(1.5,2*unit);
-  ctx.shadowColor="rgba(0,0,0,.8)";ctx.shadowBlur=4*unit;
-  ctx.strokeRect(r.x,r.y,r.w,r.h);
-  const hs=Math.max(9*unit,Math.min(18*unit,Math.min(r.w,r.h)*0.18||9*unit));
+  // media aktif lain: garis putus-putus tipis, klik untuk memilihnya
+  for(const hit of mediaHits){
+    if(hit===target)continue;
+    const vr=visibleFrameRect(hit.display,unit);if(!vr)continue;
+    ctx.strokeStyle="rgba(255,255,255,.65)";ctx.lineWidth=2*unit;
+    ctx.setLineDash([7*unit,5*unit]);ctx.strokeRect(vr.x,vr.y,vr.w,vr.h);
+  }
+  ctx.setLineDash([]);
+  const r=visibleFrameRect(target.display,unit);
+  if(!r){ctx.restore();return}
+  // garis tebal kontras: halo gelap di bawah, oranye terang di atasnya
+  ctx.strokeStyle="rgba(0,0,0,.9)";ctx.lineWidth=8*unit;ctx.strokeRect(r.x,r.y,r.w,r.h);
+  ctx.strokeStyle="#ff7a1a";ctx.lineWidth=4*unit;ctx.strokeRect(r.x,r.y,r.w,r.h);
+  ctx.strokeStyle="rgba(255,255,255,.9)";ctx.lineWidth=1.2*unit;
+  ctx.strokeRect(r.x+3.5*unit,r.y+3.5*unit,r.w-7*unit,r.h-7*unit);
+  // label kecil supaya jelas ini bingkai resize (tidak ikut ekspor)
+  const label="⤢ RESIZE",fs=11*unit;
+  ctx.font="800 "+fs+"px system-ui";ctx.textAlign="left";ctx.textBaseline="middle";
+  const lw=ctx.measureText(label).width+14*unit,lh=19*unit;
+  const lx=Math.max(4*unit,Math.min(canvas.width-lw-4*unit,r.x+8*unit));
+  const ly=Math.max(lh/2+4*unit,r.y+lh/2+6*unit);
+  ctx.fillStyle="#ff7a1a";ctx.fillRect(lx,ly-lh/2,lw,lh);
+  ctx.fillStyle="#1a0e00";ctx.fillText(label,lx+7*unit,ly+unit);
+  // handle besar mudah disentuh (±20px CSS, area sentuh ±52px CSS)
+  const hs=20*unit;
   for(const[name,fx,fy,cursor]of HANDLE_DEFS){
     const hx=Math.max(hs/2,Math.min(canvas.width-hs/2,r.x+r.w*fx));
     const hy=Math.max(hs/2,Math.min(canvas.height-hs/2,r.y+r.h*fy));
-    frameHandles.push({name,x:hx,y:hy,cursor,radius:Math.max(hs,14*unit)});
-    ctx.fillStyle="#fff";ctx.strokeStyle="#ff7a1a";ctx.lineWidth=Math.max(1.5,2*unit);
-    ctx.beginPath();ctx.rect(hx-hs/2,hy-hs/2,hs,hs);ctx.fill();ctx.stroke();
+    frameHandles.push({name,x:hx,y:hy,cursor,radius:26*unit});
+    ctx.beginPath();ctx.arc(hx,hy,hs/2,0,Math.PI*2);
+    ctx.fillStyle="#fff";ctx.fill();
+    ctx.strokeStyle="#ff7a1a";ctx.lineWidth=3.5*unit;ctx.stroke();
+    ctx.beginPath();ctx.arc(hx,hy,3.5*unit,0,Math.PI*2);
+    ctx.fillStyle="#ff7a1a";ctx.fill();
   }
   ctx.restore();
 }
@@ -2151,7 +2191,7 @@ canvas.addEventListener("pointerdown",e=>{
     const pts=[...canvasPointers.values()];
     const mid={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};
     let c=mediaDrag?clips.find(k=>k.id===mediaDrag.id):null;
-    if(!c){const hit=mediaAt(mid)||mediaHits.find(h=>h.id===selId);
+    if(!c){const hit=mediaAt(mid)||mediaHits.find(h=>h.id===frameClipId)||mediaHits.find(h=>h.id===selId);
       if(hit)c=clips.find(k=>k.id===hit.id)}
     if(c){
       selId=c.id;renderTimeline();syncPanel();
@@ -2168,8 +2208,11 @@ canvas.addEventListener("pointerdown",e=>{
   if(sub){const c=clips.find(k=>k.id===sub.id);if(c){e.preventDefault();openSubtitleEditor(c)}return}
   const handle=handleAt(p);
   if(handle){
-    const c=clips.find(k=>k.id===selId);
-    if(c&&beginMediaDrag(c,"resize",handle.name,p)){e.preventDefault();canvas.style.cursor=handle.cursor}
+    const c=clips.find(k=>k.id===(frameClipId!=null?frameClipId:selId));
+    if(c){
+      if(selId!==c.id){selId=c.id;renderTimeline();syncPanel()}
+      if(beginMediaDrag(c,"resize",handle.name,p)){e.preventDefault();canvas.style.cursor=handle.cursor}
+    }
     return;
   }
   const hit=mediaAt(p);
