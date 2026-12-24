@@ -29,7 +29,10 @@ main{max-width:none;margin:0 auto;padding:6px}
 .tlscroll{overflow:auto;flex:1 1 auto;min-height:0}
 /* menu timeline selalu tampil menempel di bawah, tidak ikut scroll timeline */
 .tl-actions{position:sticky;bottom:0;z-index:6;flex:0 0 auto;background:var(--panel);border-top:1px solid var(--line);padding:8px 0 2px;margin-top:8px}
-.tl-actions button{min-height:40px;padding:8px 10px}
+.tl-actions .row{flex-wrap:nowrap}
+.tl-actions button{min-height:40px;padding:8px 10px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:disabled:active{transform:none}
 .tl-actions #status{margin-top:6px}
 #btnAutoSub[aria-pressed="true"]{background:#7f1d1d;border-color:#ef4444;color:#fecaca}
 #btnAutoSub:disabled{opacity:.65;cursor:wait}
@@ -73,7 +76,11 @@ select,input[type=text]{width:100%}
 .ruler{height:22px;border-bottom:1px solid var(--line);position:relative;color:var(--mut);font-size:10px}
 .ruler span{position:absolute;top:4px;transform:translateX(2px)}
 .track{height:42px;border-bottom:1px dashed #222b3a;position:relative}
-.track .tlabel{position:sticky;left:0;z-index:3;background:rgba(13,17,23,.85);font-size:10px;color:var(--mut);padding:2px 6px;display:inline-block;border-radius:0 0 6px 0}
+.track.track-sel{background:rgba(255,122,26,.10);box-shadow:inset 0 0 0 2px var(--acc)}
+.track .tlabel{position:sticky;left:0;z-index:4;background:rgba(13,17,23,.92);font-size:10px;line-height:1.25;color:var(--mut);padding:3px 7px;display:inline-block;border:1px solid transparent;border-radius:0 0 7px 0;min-height:0;font-weight:700;cursor:pointer;white-space:nowrap}
+.track .tlabel:hover{color:var(--txt);border-color:var(--acc)}
+.track .tlabel:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.track.track-sel .tlabel{background:var(--acc);border-color:var(--acc);color:#1a0e00}
 .clip{position:absolute;top:5px;height:32px;border-radius:8px;padding:4px 14px;font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:grab;touch-action:none;user-select:none;border:2px solid transparent}
 .clip.video{background:linear-gradient(90deg,#14532d,#22c55e);color:#04150a}
 .clip.image{background:linear-gradient(90deg,#713f12,#f59e0b);color:#1a1000}
@@ -81,11 +88,24 @@ select,input[type=text]{width:100%}
 .clip.text{background:linear-gradient(90deg,#581c87,#a855f7);color:#fff}
 .clip.subtitle{background:linear-gradient(90deg,#713f12,#eab308);color:#1a1000}
 .clip.overlayclip{outline:2px dashed rgba(255,255,255,.6)}
+.clip.in-track-sel{border-color:var(--acc);box-shadow:0 0 0 2px rgba(255,122,26,.75)}
 .clip.sel{border-color:#fff;box-shadow:0 0 0 2px var(--acc)}
 .clip .h{position:absolute;top:0;width:14px;height:100%;cursor:ew-resize;background:rgba(255,255,255,.25)}
 .clip .hl{left:0;border-radius:8px 0 0 8px}.clip .hr{right:0;border-radius:0 8px 8px 0}
 #playhead{position:absolute;top:0;bottom:0;width:2px;background:#ff3b30;z-index:5;pointer-events:none}
-#playhead::before{content:"";position:absolute;top:0;left:-5px;border:6px solid transparent;border-top:8px solid #ff3b30}
+#playhead::before{content:"";position:absolute;top:24px;left:-5px;border:6px solid transparent;border-top:8px solid #ff3b30}
+/* Panah reverse/next di puncak garis playhead: klik = mundur/maju 1 detik,
+   tahan = mundur/maju berkelanjutan. Menempel mengikuti garis merah. */
+.ph-arrow{position:absolute;top:0;width:28px;height:24px;min-height:0;padding:0;font-size:11px;line-height:1;font-weight:700;background:#ff3b30;color:#fff;border:1px solid rgba(255,255,255,.65);pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;z-index:6;cursor:pointer}
+.ph-arrow.ph-left{right:3px;border-radius:7px 2px 2px 7px}
+.ph-arrow.ph-right{left:3px;border-radius:2px 7px 7px 2px}
+.ph-arrow:hover{background:#ff5147}
+.ph-arrow:active,.ph-arrow.held{background:#c81e14;transform:scale(.94)}
+.ph-arrow:focus-visible{outline:2px solid #fff;outline-offset:1px}
+/* Playhead di awal timeline: kedua panah digeser ke kanan garis supaya
+   panah kiri tidak kepotong tepi timeline */
+#playhead.at-start .ph-left{right:auto;left:3px}
+#playhead.at-start .ph-right{left:34px}
 .empty{padding:10px;text-align:center;color:var(--mut);font-size:13px}
 #status{font-size:13px;color:var(--mut);margin-top:8px;min-height:18px}
 progress{width:100%;height:14px;accent-color:var(--acc2)}
@@ -171,8 +191,8 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
   .clip .h{width:17px}
   .empty{flex:0 0 auto;padding:4px;font-size:11px}
   .tl-actions{flex:0 0 auto;padding:4px 0 0;margin-top:4px}
-  .tl-actions .row{gap:5px}
-  .tl-actions button{min-height:31px;padding:3px 7px;font-size:12px}
+  .tl-actions .row{gap:5px;flex-wrap:wrap}
+  .tl-actions button{flex:1 1 42%;min-height:31px;padding:3px 7px;font-size:12px}
   #status{font-size:11px;min-height:14px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* tombol & kontrol umum lebih kecil dan rapi */
   button,select,input[type=text]{min-height:33px;padding:5px 9px;font-size:12.5px;border-radius:8px}
@@ -252,8 +272,8 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
   .clip{top:2px;height:16px;padding:2px 15px;font-size:10px}
   .clip .h{width:15px}
   .tl-actions{display:flex;align-items:center;gap:6px;padding-top:3px;margin-top:3px}
-  .tl-actions .row{flex:1 1 auto;gap:4px}
-  .tl-actions button{min-height:27px;padding:2px 7px;font-size:11.5px}
+  .tl-actions .row{flex:1 1 auto;gap:4px;flex-wrap:nowrap}
+  .tl-actions button{flex:1 1 auto;min-height:27px;padding:2px 7px;font-size:11.5px}
   #status{flex:1 1 auto;min-height:0;margin-top:0;font-size:10.5px}
 }
 /* layar landscape sangat sempit: panel samping lebih ramping lagi */
@@ -298,14 +318,15 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
     </select>
     <label for="autoSubWords">Kata per balok subtitle (auto-potong)</label>
     <select id="autoSubWords" title="Hasil Auto Subtitle dan impor .srt dipotong maksimal sejumlah kata ini per balok subtitle; kata berikutnya lanjut di balok baru">
+      <option value="1" selected>1 kata per balok (setiap kata)</option>
       <option value="3">3 kata per balok</option>
-      <option value="5" selected>5 kata per balok</option>
+      <option value="5">5 kata per balok</option>
       <option value="7">7 kata per balok</option>
     </select>
     <div class="row" style="margin-top:6px"><button id="btnAutoSub" aria-pressed="false" title="Buat subtitle otomatis dari audio di dalam klip video/audio terpilih">🎬 Auto Subtitle dari Video</button></div>
     <progress id="autoSubProg" max="100" value="0" hidden></progress>
     <div id="autoSubLive" class="note" aria-live="polite"></div>
-    <p class="note" id="autoSubNote">Mode video membaca audio langsung dari berkas klip video/audio terpilih (bukan mikrofon) dan mengenalinya dengan Whisper yang berjalan di browser. Pertama kali perlu internet untuk mengunduh model Whisper sekali (Tiny ±40 MB, Base lebih besar); sesudah itu model tersimpan di cache browser. Audio tidak diunggah ke server. Hasil segmen ber-timestamp jadi klip subtitle di timeline, auto-potong maks 5 kata per balok (bisa diganti 3/5/7 di pilihan Kata per balok; kata berikutnya lanjut balok baru), dan bisa diklik untuk diedit teksnya.</p>
+    <p class="note" id="autoSubNote">Mode video membaca audio langsung dari berkas klip video/audio terpilih (bukan mikrofon) dan mengenalinya dengan Whisper yang berjalan di browser. Pertama kali perlu internet untuk mengunduh model Whisper sekali (Tiny ±40 MB, Base lebih besar); sesudah itu model tersimpan di cache browser. Audio tidak diunggah ke server. Hasil segmen ber-timestamp jadi klip subtitle di timeline, auto-potong 1 kata per balok secara bawaan, jadi tiap kata muncul bergantian sesuai waktunya (bisa diganti 1/3/5/7 di pilihan Kata per balok), dan bisa diklik untuk diedit teksnya.</p>
     <div class="row" style="margin-top:6px"><button id="btnSrt">Impor .srt</button></div>
     <input type="file" id="srtInput" accept=".srt,text/plain" hidden>
     <p class="note" data-i18n="mediaNote">Impor video, foto, audio, atau subtitle .srt. Klip visual bisa dijadikan overlay dari panel kanan.</p>
@@ -318,7 +339,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
   <div class="stagewrap">
   <div class="stage">
     <div class="previewwrap">
-    <canvas id="view" width="1280" height="720" title="Bingkai resize selalu tampil pada media aktif: seret handle untuk resize, seret tengah untuk memindah, klik media lain untuk memilihnya, cubit dua jari di HP. Klik subtitle untuk mengedit teksnya"></canvas>
+    <canvas id="view" width="1280" height="720" title="Klik/ketuk media di kanvas untuk menampilkan bingkai resize (hilang sendiri 5 detik sesudah interaksi terakhir): seret handle untuk resize, seret tengah untuk memindah, cubit dua jari di HP. Klik subtitle untuk mengedit teksnya"></canvas>
     <div id="subEditor" hidden>
       <label for="subText">✏️ Edit subtitle</label>
       <div class="subrow"><input type="text" id="subText" placeholder="Tulis subtitle di sini"><button id="subDone" class="primary">Selesai</button></div>
@@ -381,21 +402,22 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
       <div class="tlwrap" id="tlWrap">
         <div id="timeline">
           <div class="ruler" id="ruler"></div>
-          <div class="track" data-track="visual"><span class="tlabel">Video/Foto</span></div>
-          <div class="track" data-track="overlay"><span class="tlabel">Overlay</span></div>
-          <div class="track" data-track="audio"><span class="tlabel">Audio</span></div>
-          <div class="track" data-track="text"><span class="tlabel">Teks</span></div>
-          <div class="track" data-track="subtitle"><span class="tlabel">Subtitle</span></div>
-          <div id="playhead"></div>
+          <div class="track" data-track="visual"><button type="button" class="tlabel" data-track-label="visual" aria-pressed="false" title="Klik untuk memilih seluruh baris Video/Foto">Video/Foto</button></div>
+          <div class="track" data-track="overlay"><button type="button" class="tlabel" data-track-label="overlay" aria-pressed="false" title="Klik untuk memilih seluruh baris Overlay">Overlay</button></div>
+          <div class="track" data-track="audio"><button type="button" class="tlabel" data-track-label="audio" aria-pressed="false" title="Klik untuk memilih seluruh baris Audio">Audio</button></div>
+          <div class="track" data-track="text"><button type="button" class="tlabel" data-track-label="text" aria-pressed="false" title="Klik untuk memilih seluruh baris Teks">Teks</button></div>
+          <div class="track" data-track="subtitle"><button type="button" class="tlabel" data-track-label="subtitle" aria-pressed="false" title="Klik untuk memilih seluruh baris Subtitle">Subtitle</button></div>
+          <div id="playhead"><button type="button" id="btnRev" class="ph-arrow ph-left" title="Mundur 1 detik — tahan untuk mundur terus" aria-label="Mundur 1 detik, tahan untuk mundur terus">◀</button><button type="button" id="btnNext" class="ph-arrow ph-right" title="Maju 1 detik — tahan untuk maju terus" aria-label="Maju 1 detik, tahan untuk maju terus">▶</button></div>
         </div>
       </div>
-      <div class="empty" id="emptyHint">Belum ada klip. Ketuk “Impor” untuk memilih video, foto, atau audio dari perangkatmu.<br>Seret klip untuk memindah, seret ujungnya untuk trim.</div>
+      <div class="empty" id="emptyHint">Belum ada klip. Ketuk “Impor” untuk memilih video, foto, atau audio dari perangkatmu.<br>Seret klip untuk memindah, seret ujungnya untuk trim. Klik label baris (mis. Subtitle) untuk memilih satu baris penuh.</div>
      </div>
       <div class="tl-actions" id="tlActions">
         <div class="row">
           <button id="btnSplit">✂ Bagi di Playhead</button>
           <button id="btnDup">⧉ Salin Klip</button>
-          <button id="btnDel" class="danger">🗑 Hapus Klip</button>
+          <button id="btnDel" class="danger" title="Hapus satu klip yang sedang terpilih">🗑 Hapus Klip</button>
+          <button id="btnDelTrack" class="danger" disabled title="Pilih dulu satu baris timeline dengan mengklik labelnya, misalnya Subtitle">🗑 Hapus Baris</button>
         </div>
         <div id="status"></div>
       </div>
@@ -646,6 +668,96 @@ const totalDur=()=>clips.reduce((m,c)=>Math.max(m,c.start+dur(c)),0);
 const sel=()=>clips.find(c=>c.id===selId)||null;
 function status(t){$("status").textContent=t}
 
+/* Pilihan satu baris/track timeline. Klik label baris (Video/Foto,
+   Overlay, Audio, Teks, atau Subtitle) untuk memilih seluruh baris itu;
+   klik label yang sama lagi untuk membatalkannya. Pilihan baris dan
+   pilihan satu klip dibuat saling membatalkan supaya tombol Hapus Klip
+   (satu klip) dan Hapus Baris (semua klip di baris itu) tidak tertukar. */
+let selectedTrack=null;
+const TRACK_LABELS={visual:"Video/Foto",overlay:"Overlay",audio:"Audio",text:"Teks",subtitle:"Subtitle"};
+const clipTrack=c=>c.type==="audio"?"audio":c.type==="text"?"text":c.type==="subtitle"?"subtitle":c.overlay?"overlay":"visual";
+const trackClips=name=>clips.filter(c=>clipTrack(c)===name);
+function updateTrackSelectionUI(){
+  if(selectedTrack&&!TRACK_LABELS[selectedTrack])selectedTrack=null;
+  document.querySelectorAll(".track[data-track]").forEach(track=>{
+    const name=track.dataset.track,count=trackClips(name).length,active=name===selectedTrack;
+    track.classList.toggle("track-sel",active);
+    const label=track.querySelector("[data-track-label]");
+    if(label){
+      label.textContent=(active?"✓ ":"")+TRACK_LABELS[name]+" • "+count;
+      label.setAttribute("aria-pressed",active?"true":"false");
+      label.title=active
+        ?"Baris "+TRACK_LABELS[name]+" terpilih ("+count+" klip). Klik lagi untuk membatalkan pilihan baris."
+        :"Klik untuk memilih seluruh baris "+TRACK_LABELS[name]+" ("+count+" klip)";
+      label.setAttribute("aria-label",label.title);
+    }
+  });
+  const count=selectedTrack?trackClips(selectedTrack).length:0;
+  const btn=$("btnDelTrack");
+  if(btn){
+    btn.disabled=!selectedTrack||count===0;
+    btn.textContent=selectedTrack?"🗑 Hapus Baris ("+count+")":"🗑 Hapus Baris";
+    btn.title=selectedTrack
+      ?"Hapus semua "+count+" klip di baris "+TRACK_LABELS[selectedTrack]+" sekaligus"
+      :"Pilih dulu satu baris timeline dengan mengklik labelnya, misalnya Subtitle";
+  }
+  const hasClip=!!sel();
+  if($("btnDel"))$("btnDel").disabled=!hasClip;
+  if($("btnSplit"))$("btnSplit").disabled=!hasClip;
+  if($("btnDup"))$("btnDup").disabled=!hasClip;
+}
+function selectTrack(name){
+  if(!TRACK_LABELS[name])return;
+  if(selectedTrack===name){
+    selectedTrack=null;
+    renderTimeline();syncPanel();
+    status("Pilihan baris "+TRACK_LABELS[name]+" dibatalkan. Klik satu klip untuk memilihnya, atau klik label baris untuk memilih satu baris penuh.");
+    return;
+  }
+  selectedTrack=name;
+  selId=null;
+  if(editingSubId!=null)closeSubtitleEditor();
+  hideMediaFrame();
+  renderTimeline();syncPanel();draw();
+  const count=trackClips(name).length;
+  status(count
+    ?"Baris "+TRACK_LABELS[name]+" terpilih: "+count+" klip. Klik “Hapus Baris ("+count+")” untuk menghapus semuanya sekaligus, atau klik satu klipnya bila hanya ingin memilih/menghapus satu klip."
+    :"Baris "+TRACK_LABELS[name]+" terpilih, tetapi belum ada klip di baris ini.");
+}
+function deleteSelectedTrack(){
+  if(exporting){status("Tunggu ekspor selesai dulu sebelum menghapus satu baris timeline.");return}
+  if(!selectedTrack){status("Pilih dulu satu baris timeline dengan mengklik labelnya, misalnya Subtitle.");return}
+  const name=selectedTrack,label=TRACK_LABELS[name],targets=trackClips(name);
+  if(!targets.length){status("Baris "+label+" kosong, tidak ada klip yang dihapus.");updateTrackSelectionUI();return}
+  const subtitleNote=name==="subtitle"
+    ?" Ini termasuk semua balok subtitle hasil Auto Subtitle, subtitle manual, dan impor .srt di baris Subtitle."
+    :"";
+  const autoNote=(name==="subtitle"&&(autoSubOn||whisperBusy))
+    ?"\n\nAuto Subtitle masih berjalan; hasil baru sesudah ini bisa muncul lagi. Hentikan Auto Subtitle bila tidak ingin subtitle baru."
+    :"";
+  if(!confirm("Hapus semua "+targets.length+" klip di baris "+label+" sekaligus?"+subtitleNote+"\n\nKlip di baris lain tidak ikut terhapus. Tindakan ini tidak bisa dibatalkan."+autoNote)){
+    status("Penghapusan baris "+label+" dibatalkan; "+targets.length+" klip tetap ada.");
+    return;
+  }
+  const ids=new Set(targets.map(c=>c.id));
+  for(const c of targets)if(c.el&&c.el.pause)try{c.el.pause()}catch(e){}
+  clips=clips.filter(c=>!ids.has(c.id));
+  for(const c of targets)if(c.url&&!clips.some(x=>x.url===c.url))try{URL.revokeObjectURL(c.url)}catch(e){}
+  if(selId!=null&&ids.has(selId))selId=null;
+  if(editingSubId!=null&&ids.has(editingSubId))closeSubtitleEditor();
+  if(frameShowId!=null&&ids.has(frameShowId))hideMediaFrame();
+  selectedTrack=null;
+  renderTimeline();syncPanel();seekAll();draw();autosave();
+  status(targets.length+" klip di baris "+label+" dihapus sekaligus. Klip di baris lain tetap ada.");
+}
+document.querySelectorAll("[data-track-label]").forEach(label=>{
+  label.addEventListener("click",e=>{
+    e.preventDefault();e.stopPropagation();
+    selectTrack(label.dataset.trackLabel);
+  });
+});
+$("btnDelTrack").onclick=deleteSelectedTrack;
+
 /* ---------- impor ---------- */
 $("btnAdd").onclick=()=>$("fileInput").click();
 $("fileInput").onchange=e=>{[...e.target.files].forEach(addFile);e.target.value=""};
@@ -678,6 +790,7 @@ $("btnText").onclick=()=>{
 
 /* ---------- timeline ---------- */
 function renderTimeline(){
+  if(selId!=null)selectedTrack=null; // memilih satu klip membatalkan pilihan baris
   const total=Math.max(totalDur(),10);
   const tl=$("timeline");tl.style.width=(total*pxPerSec+80)+"px";
   const ruler=$("ruler");ruler.innerHTML="";
@@ -685,10 +798,10 @@ function renderTimeline(){
   for(let t=0;t<=total;t+=step){const s=document.createElement("span");s.style.left=(t*pxPerSec)+"px";s.textContent=t+"s";ruler.appendChild(s)}
   document.querySelectorAll(".clip").forEach(e=>e.remove());
   for(const c of clips){
-    ensureClip(c);const trackName=c.type==="audio"?"audio":c.type==="text"?"text":c.type==="subtitle"?"subtitle":c.overlay?"overlay":"visual";
+    ensureClip(c);const trackName=clipTrack(c);
     const track=document.querySelector('.track[data-track="'+trackName+'"]');
     const d=document.createElement("div");
-    d.className="clip "+c.type+(c.overlay?" overlayclip":"")+(c.id===selId?" sel":"");
+    d.className="clip "+c.type+(c.overlay?" overlayclip":"")+(trackName===selectedTrack?" in-track-sel":"")+(c.id===selId?" sel":"");
     d.style.left=(c.start*pxPerSec)+"px";d.style.width=Math.max(26,dur(c)*pxPerSec)+"px";
     d.textContent=(c.type==="text"||c.type==="subtitle")?c.text:c.name;
     d.title=d.textContent;
@@ -698,10 +811,12 @@ function renderTimeline(){
     d.addEventListener("pointerdown",ev=>startDrag(ev,c,d));
   }
   $("emptyHint").style.display=clips.length?"none":"block";
+  updateTrackSelectionUI();
   updatePlayheadUI();if(typeof autosave==="function")autosave();
 }
 function updatePlayheadUI(){
   $("playhead").style.left=(playhead*pxPerSec)+"px";
+  $("playhead").classList.toggle("at-start",playhead*pxPerSec<34);
   $("timeLabel").textContent=playhead.toFixed(1)+" / "+totalDur().toFixed(1)+" dtk";
 }
 $("zoom").oninput=e=>{pxPerSec=+e.target.value;renderTimeline()};
@@ -710,8 +825,9 @@ $("ruler").addEventListener("pointerdown",e=>{
   playhead=Math.max(0,(e.clientX-r.left)/pxPerSec);seekAll();draw();updatePlayheadUI();autosave();
 });
 function startDrag(ev,c,el){
-  ev.preventDefault();selId=c.id;syncPanel();
-  document.querySelectorAll(".clip").forEach(x=>x.classList.remove("sel"));el.classList.add("sel");
+  ev.preventDefault();selectedTrack=null;selId=c.id;syncPanel();
+  document.querySelectorAll(".clip").forEach(x=>x.classList.remove("sel","in-track-sel"));el.classList.add("sel");
+  updateTrackSelectionUI();
   const edge=ev.target.dataset?ev.target.dataset.edge:null;
   const x0=ev.clientX,start0=c.start,ts0=c.trimStart,te0=c.trimEnd;
   const move=e=>{
@@ -725,7 +841,20 @@ function startDrag(ev,c,el){
     if(c.type==="subtitle"&&!edge&&Math.hypot(e.clientX-ev.clientX,e.clientY-ev.clientY)<6)openSubtitleEditor(c)};
   addEventListener("pointermove",move);addEventListener("pointerup",up);
 }
-$("btnDel").onclick=()=>{const c=sel();if(!c)return;if(c.el&&c.el.pause)c.el.pause();clips=clips.filter(x=>x.id!==c.id);selId=null;renderTimeline();syncPanel();draw();status("Klip dihapus.")};
+$("btnDel").onclick=()=>{
+  const c=sel();
+  if(!c){status(selectedTrack
+    ?"Baris "+TRACK_LABELS[selectedTrack]+" sedang terpilih. Klik “Hapus Baris” untuk menghapus semuanya, atau klik satu klip dulu bila hanya ingin menghapus satu klip."
+    :"Pilih satu klip dulu untuk menghapusnya, atau klik label baris untuk memilih satu baris penuh.");return}
+  if(c.el&&c.el.pause)try{c.el.pause()}catch(e){}
+  clips=clips.filter(x=>x.id!==c.id);
+  if(c.url&&!clips.some(x=>x.url===c.url))try{URL.revokeObjectURL(c.url)}catch(e){}
+  selId=null;
+  if(editingSubId===c.id)closeSubtitleEditor();
+  if(frameShowId===c.id)hideMediaFrame();
+  renderTimeline();syncPanel();seekAll();draw();autosave();
+  status("Satu klip dihapus. Klip lain tetap ada.");
+};
 $("btnDup").onclick=()=>{
   const c=sel();if(!c)return;
   const n=Object.assign({},c,{id:uid++,start:c.start+dur(c),grade:{...c.grade},trans:{...c.trans},chroma:{...c.chroma},keyframes:c.keyframes.map(k=>({...k}))});
@@ -744,7 +873,11 @@ $("btnSplit").onclick=()=>{
 /* ---------- panel ---------- */
 function syncPanel(){
   const c=sel();
-  $("selName").textContent=c?("Terpilih: "+(c.type==="text"?c.text:c.name)+" • mulai "+c.start.toFixed(1)+" dtk • durasi "+dur(c).toFixed(1)+" dtk"):"Tidak ada klip terpilih. Ketuk klip di timeline.";
+  $("selName").textContent=c
+    ?("Terpilih: "+(c.type==="text"||c.type==="subtitle"?c.text:c.name)+" • mulai "+c.start.toFixed(1)+" dtk • durasi "+dur(c).toFixed(1)+" dtk")
+    :selectedTrack
+      ?("Baris terpilih: "+TRACK_LABELS[selectedTrack]+" • "+trackClips(selectedTrack).length+" klip. Klik Hapus Baris untuk menghapus semuanya sekaligus.")
+      :"Tidak ada klip terpilih. Ketuk klip di timeline, atau klik label baris untuk memilih satu baris penuh.";
   if(!c)return;
   $("filter").value=c.filter;$("speed").value=c.speed;$("volume").value=c.volume;
   $("speedVal").textContent=c.speed.toFixed(2)+"×";$("volVal").textContent=Math.round(c.volume*100)+"%";
@@ -768,6 +901,25 @@ function drawCover(el){
   ctx.drawImage(el,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
 }
 let mediaHits=[],frameHandles=[],frameClipId=null;
+/* Bingkai resize HANYA tampil sesudah media di kanvas diklik/diketuk
+   (frameShowId = klip yang diklik itu); sebelum diklik tidak ada garis
+   apa pun, termasuk untuk media terpilih dari timeline. Sesudah klik/
+   seret/pinch, bingkai hilang sendiri 5 detik sesudah interaksi
+   terakhir; selama masih diseret/ditahan bingkai tetap tampil dan
+   hitungan 5 detik mulai lagi saat dilepas. */
+let frameShowId=null,frameHideTimer=null;
+function scheduleFrameHide(){
+  clearTimeout(frameHideTimer);
+  frameHideTimer=setTimeout(()=>{
+    if(mediaDrag||exporting){scheduleFrameHide();return} // jangan hilang di tengah seretan/ekspor
+    frameShowId=null;frameHandles=[];frameClipId=null;draw();
+  },5000);
+}
+function touchMediaFrame(id){frameShowId=id;scheduleFrameHide()}
+function hideMediaFrame(){
+  frameShowId=null;clearTimeout(frameHideTimer);
+  frameHandles=[];frameClipId=null;
+}
 function draw(){
   mediaHits=[];frameHandles=[];
   ctx.filter="none";ctx.globalAlpha=1;ctx.fillStyle="#000";ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -816,7 +968,7 @@ function draw(){
     ctx.restore();
   }
   ctx.restore();ctx.globalAlpha=1;
-  drawMediaFrame(); // bingkai resize media aktif di playhead (tidak ikut ekspor)
+  drawMediaFrame(); // bingkai resize, hanya sesudah media diklik (tidak ikut ekspor)
   drawSubtitles(); // sesudah transform zoom: selalu di bawah frame, tidak kepotong zoom kursor
   if(zoomMoving||Date.now()<punchUntil)scheduleZoomDraw();
 }
@@ -856,6 +1008,55 @@ function setPlaying(p){
 }
 $("btnPlay").onclick=()=>setPlaying(!playing);
 $("btnStop").onclick=()=>{playhead=0;seekAll();draw();updatePlayheadUI();autosave()};
+/* Panah ◀ ▶ di puncak garis playhead: klik = mundur/maju tepat 1 detik;
+   ditahan = mundur/maju berkelanjutan (mulai sesudah jeda singkat, makin
+   lama ditahan makin cepat, maks ±8 detik per detik) sampai dilepas atau
+   mentok di awal/akhir proyek. */
+function followPlayhead(){
+  const wrap=$("tlWrap"),x=playhead*pxPerSec;
+  if(x<wrap.scrollLeft+34)wrap.scrollLeft=Math.max(0,x-34);
+  else if(x>wrap.scrollLeft+wrap.clientWidth-34)wrap.scrollLeft=x-wrap.clientWidth+34;
+}
+function stepPlayhead(dir,secs){
+  playhead=Math.max(0,Math.min(totalDur(),playhead+dir*secs));
+  seekAll();draw();updatePlayheadUI();followPlayhead();
+}
+function bindPlayheadArrow(id,dir){
+  const btn=$(id);let delayT=null,holdT=null,held=false;
+  const stop=()=>{
+    if(delayT){clearTimeout(delayT);delayT=null}
+    if(holdT){clearInterval(holdT);holdT=null}
+    if(held){held=false;btn.classList.remove("held");autosave()}
+  };
+  btn.addEventListener("pointerdown",e=>{
+    e.preventDefault();e.stopPropagation();
+    if(exporting){status("Sedang ekspor — panah playhead tidak bisa dipakai dulu.");return}
+    try{btn.setPointerCapture(e.pointerId)}catch(_){}
+    held=true;btn.classList.add("held");
+    stepPlayhead(dir,1); /* klik: tepat 1 detik */
+    const t0=performance.now();
+    delayT=setTimeout(()=>{
+      delayT=null;let last=performance.now();
+      holdT=setInterval(()=>{ /* tahan: jalan berkelanjutan, makin cepat */
+        const now=performance.now(),dt=(now-last)/1000;last=now;
+        const rate=Math.min(8,2+(now-t0)/1000*2.5);
+        stepPlayhead(dir,rate*dt);
+        if((dir<0&&playhead<=0)||(dir>0&&playhead>=totalDur()))stop();
+      },50);
+    },400);
+  });
+  btn.addEventListener("pointerup",stop);
+  btn.addEventListener("pointercancel",stop);
+  btn.addEventListener("lostpointercapture",stop);
+  btn.addEventListener("contextmenu",e=>e.preventDefault());
+  /* Keyboard (Enter/Spasi saat tombol fokus): klik tanpa pointer */
+  btn.addEventListener("click",e=>{
+    if(e.detail!==0||exporting)return;
+    stepPlayhead(dir,1);autosave();
+  });
+}
+bindPlayheadArrow("btnRev",-1);
+bindPlayheadArrow("btnNext",1);
 
 /* ---------- ekspor ---------- */
 let recorder=null,chunks=[],audioCtx=null,audioDest=null,exportUrl=null,exportFile=null;
@@ -1054,7 +1255,7 @@ clips.forEach(ensureClip);
   <input type="range" id="fxInt" min="0" max="1" step="0.05" value="0.6">
   <h2>Transform Media</h2>
   <label><input type="checkbox" id="pOverlay"> Jadikan overlay (jalur Overlay)</label>
-  <div class="note">Media utama &amp; overlay bisa diatur langsung di kanvas: bingkai resize selalu tampil pada media aktif di playhead — seret handle pojok/sisi untuk resize proporsional, seret tengahnya untuk memindah, klik/ketuk media lain untuk memilihnya, atau cubit dua jari di HP.</div>
+  <div class="note">Media utama &amp; overlay bisa diatur langsung di kanvas: klik/ketuk media di kanvas untuk menampilkan bingkai resize-nya (sebelum diklik bingkai tidak tampil, dan bingkai hilang sendiri 5 detik sesudah interaksi terakhir) — seret handle pojok/sisi untuk resize proporsional, seret tengahnya untuk memindah, atau cubit dua jari di HP.</div>
   <label>Posisi X %</label><input type="range" id="pX" min="-50" max="150" value="50">
   <label>Posisi Y %</label><input type="range" id="pY" min="-50" max="150" value="50">
   <label>Skala</label><input type="range" id="pScale" min="0.05" max="4" step="0.01" value="1">
@@ -1202,23 +1403,15 @@ function visibleFrameRect(r,unit){
 }
 function drawMediaFrame(){
   frameHandles=[];frameClipId=null;
-  if(exporting||!mediaHits.length)return;
-  /* Bingkai SELALU tampil untuk media aktif di playhead, tanpa harus klik
-     dulu: target = media terpilih bila sedang aktif, selain itu media
-     teratas yang aktif (overlay terakhir, atau media utama). Sebelumnya
-     bingkai hilang begitu yang terpilih subtitle/teks/audio atau playhead
-     pindah ke klip lain. */
-  const target=[...mediaHits].reverse().find(h=>h.id===selId)||mediaHits[mediaHits.length-1];
+  if(exporting||frameShowId==null||!mediaHits.length)return;
+  /* Hanya media yang barusan diklik/diketuk di kanvas yang berbingkai.
+     Bila klip itu sudah tidak aktif di playhead (playhead pindah),
+     bingkai tidak tampil. */
+  const target=mediaHits.find(h=>h.id===frameShowId);
+  if(!target)return;
   frameClipId=target.id;
   const unit=1/canvasCssScale(); // 1px CSS dalam satuan kanvas
   ctx.save();
-  // media aktif lain: garis putus-putus tipis, klik untuk memilihnya
-  for(const hit of mediaHits){
-    if(hit===target)continue;
-    const vr=visibleFrameRect(hit.display,unit);if(!vr)continue;
-    ctx.strokeStyle="rgba(255,255,255,.65)";ctx.lineWidth=2*unit;
-    ctx.setLineDash([7*unit,5*unit]);ctx.strokeRect(vr.x,vr.y,vr.w,vr.h);
-  }
   ctx.setLineDash([]);
   const r=visibleFrameRect(target.display,unit);
   if(!r){ctx.restore();return}
@@ -1714,14 +1907,14 @@ function addSubtitle(text,start,durS){
   const c=ensureClip({id:uid++,type:"subtitle",name:text||"Subtitle di sini",text:text||"Subtitle di sini",start:start==null?playhead:start,trimStart:0,trimEnd:durS||3,speed:1,volume:1,filter:"none",size:40,y:92,color:"#ffffff",el:null,...lastSubPreset()});
   clips.push(c);selId=c.id;renderTimeline();syncPanel();draw();autosave();return c;
 }
-/* Auto-potong subtitle: maksimal N kata per balok (pilihan 3/5/7,
-   bawaan 5); kata berikutnya lanjut di balok baru. Waktu balok dibagi
+/* Auto-potong subtitle: maksimal N kata per balok (pilihan 1/3/5/7,
+   bawaan 1 kata); kata berikutnya lanjut di balok baru. Waktu balok dibagi
    proporsional menurut jumlah kata di tiap balok, jadi balok terakhir
    yang lebih sedikit kata tampil lebih singkat. Berlaku untuk hasil
    Whisper, mikrofon, dan impor .srt. */
 function subWordsPerBlock(){
   const v=parseInt(($("autoSubWords")||{}).value,10);
-  return [3,5,7].includes(v)?v:5;
+  return [1,3,5,7].includes(v)?v:1;
 }
 function splitSubtitleWords(text,start,end){
   const words=String(text||"").replace(/\s+/g," ").trim().split(" ").filter(Boolean);
@@ -1770,8 +1963,8 @@ function updateAutoSubUI(){
 }
 $("autoSubMode").onchange=()=>{
   $("autoSubNote").textContent=autoSubMode()==="mic"
-    ?"Mode mikrofon memakai pengenalan suara browser (bahasa Indonesia). Umumnya hanya jalan di Chrome/Edge lewat HTTPS, perlu izin mikrofon dan internet, dan suara video harus terdengar mikrofon (putar lewat speaker). Hasilnya jadi klip subtitle di timeline sesuai waktu bicara dan bisa diklik untuk diedit teksnya."
-    :"Mode video membaca audio langsung dari berkas klip video/audio terpilih (bukan mikrofon) dan mengenalinya dengan Whisper yang berjalan di browser. Pertama kali perlu internet untuk mengunduh model Whisper sekali (Tiny ±40 MB, Base lebih besar); sesudah itu model tersimpan di cache browser. Audio tidak diunggah ke server. Hasil segmen ber-timestamp jadi klip subtitle di timeline dan bisa diklik untuk diedit teksnya.";
+    ?"Mode mikrofon memakai pengenalan suara browser (bahasa Indonesia). Umumnya hanya jalan di Chrome/Edge lewat HTTPS, perlu izin mikrofon dan internet, dan suara video harus terdengar mikrofon (putar lewat speaker). Hasilnya jadi klip subtitle di timeline sesuai waktu bicara, bawaan 1 kata per balok (pilihan 1/3/5/7), dan bisa diklik untuk diedit teksnya."
+    :"Mode video membaca audio langsung dari berkas klip video/audio terpilih (bukan mikrofon) dan mengenalinya dengan Whisper yang berjalan di browser. Pertama kali perlu internet untuk mengunduh model Whisper sekali (Tiny ±40 MB, Base lebih besar); sesudah itu model tersimpan di cache browser. Audio tidak diunggah ke server. Hasil segmen ber-timestamp jadi klip subtitle di timeline, bawaan 1 kata per balok (pilihan 1/3/5/7), dan bisa diklik untuk diedit teksnya.";
   updateAutoSubUI();
 };
 function stopAutoSubtitle(msg){
@@ -1794,7 +1987,7 @@ function finalizeAutoSubtitle(raw){
   const durS=Math.max(1.2,Math.min(Math.max(7,words*0.38),Math.max(playhead-start,words*0.38)));
   autoSubStart=null;
   const parts=splitSubtitleWords(text,start,start+durS);
-  for(const seg of parts)addSubtitle(seg.text,seg.start,Math.max(0.3,seg.end-seg.start));
+  for(const seg of parts)addSubtitle(seg.text,seg.start,Math.max(0.01,seg.end-seg.start));
   autoSubCount+=parts.length;
   $("autoSubLive").textContent="🎙 "+text;
   status("Auto Subtitle: "+autoSubCount+" klip subtitle dibuat di timeline — klik klipnya untuk mengedit teks.");
@@ -1948,7 +2141,7 @@ async function extractClipAudio(c){
   return {pcm,clipSeconds:t1-t0};
 }
 /* Pecah segmen Whisper jadi balok subtitle maksimal N kata (pilihan
-   Kata per balok, bawaan 5); kata berikutnya lanjut balok baru dan
+   Kata per balok, bawaan 1 kata); kata berikutnya lanjut balok baru dan
    waktu dibagi proporsional menurut jumlah kata. */
 function splitWhisperSegment(text,start,end){
   return splitSubtitleWords(text,start,Math.max(end,start+0.4));
@@ -1988,7 +2181,7 @@ async function startWhisperAutoSubtitle(){
       for(const seg of splitWhisperSegment(text,a,b)){
         // waktu segmen (detik audio sumber) -> waktu timeline klip
         const start=c.start+seg.start/speed;
-        const durS=Math.max(0.6,(seg.end-seg.start)/speed);
+        const durS=Math.max(0.01,(seg.end-seg.start)/speed);
         const sub=ensureClip({id:uid++,type:"subtitle",name:seg.text,text:seg.text,
           start,trimStart:0,trimEnd:durS,speed:1,volume:1,filter:"none",
           size:40,y:92,color:"#ffffff",el:null,...lastSubPreset()});
@@ -2145,10 +2338,12 @@ $("subAnim").onchange=()=>applySubPreset(false);
 $("subApplyAll").onclick=()=>applySubPreset(true);
 $("subDone").onclick=()=>{closeSubtitleEditor();status("Subtitle disimpan.")};
 /* ---------- interaksi kanvas: subtitle + resize/pindah media ----------
-   Klik subtitle membuka editornya (prioritas teratas). Klik media utama
-   atau overlay memilihnya dan menampilkan bingkai + handle pojok/sisi:
-   seret tengah untuk memindah, seret handle untuk resize proporsional,
-   cubit dua jari (pinch) di HP untuk resize + memindah sekaligus.
+   Klik subtitle membuka editornya (prioritas teratas). Bingkai resize
+   hanya muncul sesudah media utama/overlay diklik/diketuk di kanvas
+   (sebelum itu tidak ada garis), lalu hilang sendiri 5 detik sesudah
+   interaksi terakhir: seret tengah untuk memindah, seret handle
+   pojok/sisi untuk resize proporsional, cubit dua jari (pinch) di HP
+   untuk resize + memindah sekaligus.
    Berlaku desktop, portrait, dan landscape; hasil tersimpan autosave
    dan ikut ekspor karena render memakai rect yang sama. */
 function canvasPoint(e){
@@ -2200,6 +2395,7 @@ function finishMediaDrag(){
   if(!mediaDrag)return;
   const c=clips.find(k=>k.id===mediaDrag.id);
   const moved=mediaDrag.moved;mediaDrag=null;
+  if(c)touchMediaFrame(c.id); // bingkai hilang 5 detik sesudah dilepas
   if(c&&moved){
     syncPanel();draw();autosave();
     status("Media diatur: posisi "+Math.round(c.x)+"%, "+Math.round(c.y2)+"% • skala "+c.scale.toFixed(2)+"× (tersimpan otomatis).");
@@ -2215,10 +2411,10 @@ canvas.addEventListener("pointerdown",e=>{
     const pts=[...canvasPointers.values()];
     const mid={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};
     let c=mediaDrag?clips.find(k=>k.id===mediaDrag.id):null;
-    if(!c){const hit=mediaAt(mid)||mediaHits.find(h=>h.id===frameClipId)||mediaHits.find(h=>h.id===selId);
+    if(!c){const hit=mediaAt(mid)||(frameShowId!=null?mediaHits.find(h=>h.id===frameShowId):null);
       if(hit)c=clips.find(k=>k.id===hit.id)}
     if(c){
-      selId=c.id;renderTimeline();syncPanel();
+      selId=c.id;touchMediaFrame(c.id);renderTimeline();syncPanel();draw();
       if(beginMediaDrag(c,"pinch",null,mid)){
         mediaDrag.pinchDist=Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y));
         mediaDrag.pinchCenter=mid;
@@ -2229,13 +2425,15 @@ canvas.addEventListener("pointerdown",e=>{
   }
   if(canvasPointers.size>2)return;
   const sub=subtitleAt(p);
-  if(sub){const c=clips.find(k=>k.id===sub.id);if(c){e.preventDefault();openSubtitleEditor(c)}return}
+  if(sub){const c=clips.find(k=>k.id===sub.id);if(c){e.preventDefault();hideMediaFrame();openSubtitleEditor(c)}return}
   const handle=handleAt(p);
   if(handle){
     const c=clips.find(k=>k.id===(frameClipId!=null?frameClipId:selId));
     if(c){
       if(selId!==c.id){selId=c.id;renderTimeline();syncPanel()}
+      touchMediaFrame(c.id);
       if(beginMediaDrag(c,"resize",handle.name,p)){e.preventDefault();canvas.style.cursor=handle.cursor}
+      draw();
     }
     return;
   }
@@ -2244,12 +2442,16 @@ canvas.addEventListener("pointerdown",e=>{
     const c=clips.find(k=>k.id===hit.id);if(!c)return;
     const changed=selId!==c.id;
     selId=c.id;
-    if(changed){renderTimeline();syncPanel();draw();
-      status("Media terpilih: "+c.name+" — seret tengah untuk memindah, seret handle untuk resize, cubit dua jari di HP.")}
+    touchMediaFrame(c.id); // klik/ketuk media: bingkai resize baru muncul
+    if(changed){renderTimeline();syncPanel();
+      status("Media terpilih: "+c.name+" — seret tengah untuk memindah, seret handle untuk resize, cubit dua jari di HP. Bingkai hilang sendiri 5 detik sesudah interaksi terakhir.")}
+    draw();
     if(beginMediaDrag(c,"move",null,p)){e.preventDefault();canvas.style.cursor="move"}
     return;
   }
-  if(selId!=null){selId=null;renderTimeline();syncPanel();draw()}
+  hideMediaFrame();
+  if(selId!=null||selectedTrack!=null){selId=null;selectedTrack=null;renderTimeline();syncPanel()}
+  draw();
 });
 canvas.addEventListener("pointermove",e=>{
   const p=canvasPoint(e);
@@ -2287,6 +2489,7 @@ canvas.addEventListener("pointermove",e=>{
      Math.abs(desired.cy-mediaDrag.startRect.cy)>0.5||
      Math.abs(desired.w-mediaDrag.startRect.w)>0.5)mediaDrag.moved=true;
   applyDragRect(c,desired);
+  touchMediaFrame(c.id); // menyeret = interaksi terakhir, undur hilangnya bingkai
   syncProPanel();draw();autosave();
 });
 function canvasPointerEnd(e){
@@ -2308,7 +2511,7 @@ function parseSrt(txt){
 function importSrt(file){file.text().then(txt=>{const subs=parseSrt(txt);let made=0;
   for(const s2 of subs)
     for(const seg of splitSubtitleWords(s2.text,s2.start,Math.max(s2.end,s2.start+0.3))){
-      addSubtitle(seg.text,seg.start,Math.max(0.3,seg.end-seg.start));made++;
+      addSubtitle(seg.text,seg.start,Math.max(0.01,seg.end-seg.start));made++;
     }
   status(made+" balok subtitle diimpor dari "+file.name+" (maks "+subWordsPerBlock()+" kata per balok)");renderTimeline();draw()})}
 $("btnSrt").onclick=()=>$("srtInput").click();
@@ -2352,7 +2555,7 @@ function projectState(withMedia){
     }
     return clipMeta(c,mi);
   });
-  const st={app:"SCOOBY EDIT Web",version:3,savedAt:Date.now(),
+  const st={app:"SCOOBY EDIT Web",version:4,savedAt:Date.now(),
     ratio:$("ratio").value,zoomOn,zoomLevel,pxPerSec,playhead,selId,
     lang:$("lang").value,autoSubMode:$("autoSubMode").value,whisperModel:$("whisperModel").value,autoSubWords:$("autoSubWords").value,
     exportQ:$("exportQ").value,exportRes:$("exportRes").value,exportFps:$("exportFps").value,
@@ -2402,11 +2605,13 @@ function applyProject(pr){
     if(pr.lang&&pr.lang!==$("lang").value){$("lang").value=pr.lang;$("lang").dispatchEvent(new Event("change"))}
     if(pr.autoSubMode)$("autoSubMode").value=pr.autoSubMode;
     if(pr.whisperModel)$("whisperModel").value=pr.whisperModel;
-    if(pr.autoSubWords&&[3,5,7].includes(+pr.autoSubWords))$("autoSubWords").value=String(+pr.autoSubWords);
+    // Migrasi v3->v4: bawaan lama 5 kata diganti 1 kata; pilihan sesudah v4 tetap dihormati.
+    $("autoSubWords").value=(+pr.version>=4&&[1,3,5,7].includes(+pr.autoSubWords))?String(+pr.autoSubWords):"1";
     if(typeof updateAutoSubUI==="function")updateAutoSubUI();
     if(pr.exportQ)$("exportQ").value=pr.exportQ;
     if(pr.exportRes!=null)$("exportRes").value=pr.exportRes;
     if(pr.exportFps)$("exportFps").value=pr.exportFps;
+    selectedTrack=null;
     selId=clips.some(c=>c.id===pr.selId)?pr.selId:(clips.length?clips[0].id:null);
     playhead=Math.max(0,Math.min(+pr.playhead||0,totalDur()));
     renderTimeline();syncPanel();seekAll();updatePlayheadUI();draw();
@@ -2504,7 +2709,7 @@ $("btnNewProj").onclick=async()=>{
   if(clips.length&&!confirm("Mulai proyek baru? Proyek yang sedang dikerjakan dan simpanannya akan dihapus."))return;
   if(playing)setPlaying(false);
   for(const c of clips){if(c.el&&c.el.pause)c.el.pause();if(c.url)URL.revokeObjectURL(c.url)}
-  clips=[];selId=null;playhead=0;closeSubtitleEditor();
+  clips=[];selId=null;selectedTrack=null;playhead=0;closeSubtitleEditor();
   autosavePaused=false;persistReady=true;
   try{await idbDel()}catch(e){}
   try{localStorage.removeItem("scooby-edit-autosave")}catch(e){}
