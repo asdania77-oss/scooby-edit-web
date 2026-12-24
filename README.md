@@ -11,6 +11,7 @@ Editor video di browser oleh **Duha / DWDA** (Lombok Timur). Satu file `index.ht
 - Teks overlay: isi, ukuran, posisi tegak, warna
 - Filter CSS per klip (Vivid, Vintage, Hitam Putih, Kontras, Soft, Neon, Negatif)
 - Kecepatan 0,25×–3× dan volume per klip
+- **Zoom Ikuti Kursor**: nyalakan toggle-nya, atur level 1,2×–3×, lalu gerakkan mouse di atas pratinjau — kanvas memperbesar area mengikuti kursor dengan gerakan halus dan tetap di dalam batas frame. **Klik** di pratinjau untuk menampilkan penuh area yang diklik: zoom masuk 3× ke titik klik, tahan sebentar, lalu kembali halus. Berlaku di pratinjau dan ikut terekam saat ekspor (gerakkan/klik kursor selama ekspor untuk mengarahkan zoom-nya)
 - Ekspor + unduh hasil langsung dari browser
 - Mobile-first, tombol besar, menghormati safe-area/status bar
 

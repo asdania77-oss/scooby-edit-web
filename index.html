@@ -73,6 +73,13 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
         <option value="960x960">1:1 Persegi</option>
         <option value="1080x1350">4:5 Potret</option>
       </select>
+      <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:13px;color:var(--txt);flex:0 0 auto">
+        <input type="checkbox" id="zoomFollow" style="width:20px;height:20px;accent-color:var(--acc)"> 🔍 Zoom Ikuti Kursor
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:13px;flex:0 1 190px">
+        <span id="zoomLevelVal">1.8×</span>
+        <input type="range" id="zoomLevel" min="1.2" max="3" step="0.1" value="1.8" style="flex:1" aria-label="Level zoom ikuti kursor">
+      </label>
     </div>
   </div>
 
@@ -155,6 +162,70 @@ const $=id=>document.getElementById(id);
 const canvas=$("view"),ctx=canvas.getContext("2d");
 let clips=[],selId=null,playhead=0,playing=false,lastTs=0,pxPerSec=42,exporting=false;
 let uid=1;
+/* zoom ikuti kursor: target dari posisi mouse, nilai tampil di-lerp agar halus */
+let zoomOn=false,zoomLevel=1.8;
+let zoomTX=0.5,zoomTY=0.5;            // target titik fokus (0..1)
+let zoomX=0.5,zoomY=0.5,zoomZ=1;      // nilai tampil hasil lerp
+let zoomRaf=false;
+let punchUntil=0;                     // klik: zoom penuh 3x sampai waktu ini
+const clamp01=v=>Math.min(1,Math.max(0,v));
+const zoomTargetZ=()=>!zoomOn?1:(Date.now()<punchUntil?3:zoomLevel);
+function zoomClampTarget(){
+  const half=0.5/Math.max(1,zoomTargetZ());
+  zoomTX=Math.min(1-half,Math.max(half,zoomTX));
+  zoomTY=Math.min(1-half,Math.max(half,zoomTY));
+}
+function zoomStep(){
+  zoomClampTarget();
+  const tz=zoomTargetZ(),k=0.14;
+  zoomX+=(zoomTX-zoomX)*k;zoomY+=(zoomTY-zoomY)*k;zoomZ+=(tz-zoomZ)*k;
+  if(Math.abs(tz-zoomZ)<0.002&&Math.abs(zoomTX-zoomX)<0.001&&Math.abs(zoomTY-zoomY)<0.001){
+    zoomX=zoomTX;zoomY=zoomTY;zoomZ=tz;return false;
+  }
+  return true;
+}
+function scheduleZoomDraw(){
+  if(zoomRaf||playing)return;
+  zoomRaf=true;
+  requestAnimationFrame(()=>{zoomRaf=false;draw()});
+}
+function canvasPoint(e){
+  const r=canvas.getBoundingClientRect();
+  // perhitungkan letterbox object-fit:contain
+  const s=Math.min(r.width/canvas.width,r.height/canvas.height);
+  const dw=canvas.width*s,dh=canvas.height*s;
+  const ox=r.left+(r.width-dw)/2,oy=r.top+(r.height-dh)/2;
+  return[clamp01((e.clientX-ox)/dw),clamp01((e.clientY-oy)/dh)];
+}
+canvas.addEventListener("pointermove",e=>{
+  if(!zoomOn||Date.now()<punchUntil)return;
+  [zoomTX,zoomTY]=canvasPoint(e);
+  scheduleZoomDraw();
+});
+canvas.addEventListener("pointerdown",e=>{
+  if(!zoomOn)return;
+  // klik: tampilkan penuh area yang diklik — zoom masuk 3x ke titik klik,
+  // tahan sebentar, lalu kembali halus ke level zoom ikuti kursor
+  [zoomTX,zoomTY]=canvasPoint(e);
+  punchUntil=Date.now()+1500;
+  scheduleZoomDraw();draw();
+});
+canvas.addEventListener("pointerleave",()=>{
+  if(!zoomOn)return;
+  zoomTX=0.5;zoomTY=0.5;scheduleZoomDraw();
+});
+$("zoomFollow").onchange=e=>{
+  zoomOn=e.target.checked;
+  canvas.style.cursor=zoomOn?"crosshair":"";
+  if(!zoomOn){zoomTX=0.5;zoomTY=0.5;punchUntil=0}
+  status(zoomOn?"Zoom ikuti kursor nyala — gerakkan mouse di atas pratinjau.":"Zoom ikuti kursor mati.");
+  scheduleZoomDraw();draw();
+};
+$("zoomLevel").oninput=e=>{
+  zoomLevel=+e.target.value;
+  $("zoomLevelVal").textContent=zoomLevel.toFixed(1)+"×";
+  scheduleZoomDraw();
+};
 const dur=c=>(c.trimEnd-c.trimStart)/c.speed;
 const totalDur=()=>clips.reduce((m,c)=>Math.max(m,c.start+dur(c)),0);
 const sel=()=>clips.find(c=>c.id===selId)||null;
@@ -277,6 +348,13 @@ function drawCover(el){
 }
 function draw(){
   ctx.filter="none";ctx.fillStyle="#000";ctx.fillRect(0,0,canvas.width,canvas.height);
+  const zoomMoving=zoomStep();
+  ctx.save();
+  if(zoomZ>1.001){
+    ctx.translate(zoomX*canvas.width,zoomY*canvas.height);
+    ctx.scale(zoomZ,zoomZ);
+    ctx.translate(-zoomX*canvas.width,-zoomY*canvas.height);
+  }
   const v=activeAt(playhead);
   if(v&&v.el){ctx.filter=v.filter||"none";try{drawCover(v.el)}catch(e){}ctx.filter="none"}
   else{ctx.fillStyle="#5b6b80";ctx.font="600 "+Math.round(canvas.width/28)+"px system-ui";ctx.textAlign="center";ctx.fillText(clips.length?"(tidak ada video di posisi ini)":"Impor video untuk mulai",canvas.width/2,canvas.height/2)}
@@ -286,6 +364,8 @@ function draw(){
     const y=canvas.height*c.y/100;
     ctx.strokeText(c.text,canvas.width/2,y);ctx.fillStyle=c.color;ctx.fillText(c.text,canvas.width/2,y);
   }
+  ctx.restore();
+  if(zoomMoving||Date.now()<punchUntil)scheduleZoomDraw();
 }
 function syncMedia(){
   for(const c of clips){
