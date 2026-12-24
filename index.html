@@ -57,6 +57,7 @@ button,select,input[type=text]{font:inherit;color:var(--txt);background:var(--pa
 button{cursor:pointer;font-weight:600}button:active{transform:scale(.97)}
 button.primary{background:var(--acc);border-color:var(--acc);color:#1a0e00}
 button.green{background:var(--acc2);border-color:var(--acc2);color:#04150a}
+#exportResult{margin-top:10px}#exportDl{display:block;text-align:center;text-decoration:none;font-weight:700;background:var(--acc2);border:1px solid var(--acc2);color:#04150a;border-radius:10px;padding:10px 12px;min-height:44px}#exportShare{width:100%;margin-top:8px}
 button.danger{background:#3a1414;border-color:#7f1d1d;color:#fca5a5}
 .time{font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px}
 
@@ -421,7 +422,12 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
         <button id="btnExport" class="green">⬇ Ekspor &amp; Unduh Video</button>
       </div>
       <progress id="exportProg" value="0" max="100" hidden></progress>
-      <p class="note">Ekspor berjalan <b>real-time</b> di browser (video diputar sambil direkam), jadi lamanya sama dengan durasi video. Format hasil mengikuti dukungan browser: MP4 bila didukung, kalau tidak WebM. Jangan tutup tab selama ekspor. Semua berkas diproses di perangkatmu, tidak diunggah ke server.</p>
+      <div id="exportResult" hidden>
+        <a id="exportDl" href="#" download>⬇ Unduh hasil ekspor</a>
+        <button id="exportShare" hidden>📤 Bagikan / Simpan ke…</button>
+        <p class="note">Kalau unduhan otomatis diblokir browser, ketuk tombol unduh di atas. Di HP, tombol Bagikan bisa menyimpan hasil ke Galeri/Drive/WhatsApp bila browser mendukungnya.</p>
+      </div>
+      <p class="note">Ekspor berjalan <b>real-time</b> di browser (video diputar sambil direkam), jadi lamanya sama dengan durasi video. Format dicoba berurutan MP4 (H.264) → WebM (VP9/VP8) → format bawaan browser, dengan audio dulu lalu tanpa audio bila ditolak, jadi ekspor tetap jalan di Chrome Android. Sesudah selesai muncul tombol Unduh hasil (dan Bagikan bila didukung) kalau unduhan otomatis diblokir. Jangan tutup tab selama ekspor. Semua berkas diproses di perangkatmu, tidak diunggah ke server.</p>
     </section>
 </main>
 <div id="sheetBackdrop" aria-hidden="true"></div>
@@ -831,48 +837,161 @@ $("btnPlay").onclick=()=>setPlaying(!playing);
 $("btnStop").onclick=()=>{playhead=0;seekAll();draw();updatePlayheadUI();autosave()};
 
 /* ---------- ekspor ---------- */
-let recorder=null,chunks=[],audioCtx=null,audioDest=null;
+let recorder=null,chunks=[],audioCtx=null,audioDest=null,exportUrl=null,exportFile=null;
 function ensureAudioGraph(){
-  if(!audioCtx){audioCtx=new(window.AudioContext||window.webkitAudioContext)();audioDest=audioCtx.createMediaStreamDestination()}
-  for(const c of clips){
-    if(c.el&&(c.type==="video"||c.type==="audio")&&!c._srcNode){
-      try{c._srcNode=audioCtx.createMediaElementSource(c.el);c._srcNode.connect(audioCtx.destination);c._srcNode.connect(audioDest)}catch(e){}
+  try{
+    if(!audioCtx){
+      const AC=window.AudioContext||window.webkitAudioContext;
+      if(!AC)return false;
+      audioCtx=new AC();audioDest=audioCtx.createMediaStreamDestination();
     }
-  }
-  if(audioCtx.state==="suspended")audioCtx.resume();
+    for(const c of clips){
+      if(c.el&&(c.type==="video"||c.type==="audio")&&!c._srcNode){
+        try{c._srcNode=audioCtx.createMediaElementSource(c.el);c._srcNode.connect(audioCtx.destination);c._srcNode.connect(audioDest)}catch(e){}
+      }
+    }
+    if(audioCtx.state==="suspended"&&audioCtx.resume)audioCtx.resume().catch(()=>{});
+    return !!(audioDest&&audioDest.stream.getAudioTracks().length);
+  }catch(e){return false}
 }
+/* Urutan format yang dicoba: MP4 (H.264+AAC) dulu supaya hasil bisa diputar
+   galeri HP, lalu WebM VP9/VP8, terakhir "" = format bawaan browser
+   (new MediaRecorder(stream) tanpa mimeType) yang hampir selalu diterima. */
+const EXPORT_MIMES=[
+  "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+  "video/mp4;codecs=avc1,mp4a.40.2",
+  "video/mp4;codecs=avc1",
+  "video/mp4",
+  "video/webm;codecs=vp9,opus",
+  "video/webm;codecs=vp9",
+  "video/webm;codecs=vp8,opus",
+  "video/webm;codecs=vp8",
+  "video/webm",
+  ""
+];
+function exportExt(mime){
+  mime=(mime||"").toLowerCase();
+  if(mime.includes("mp4"))return"mp4";
+  if(mime.includes("webm"))return"webm";
+  if(mime.includes("ogg"))return"ogv";
+  if(mime.includes("matroska")||mime.includes("mkv"))return"mkv";
+  return"webm";
+}
+function showExportResult(blob,ext){
+  if(exportUrl)URL.revokeObjectURL(exportUrl);
+  exportUrl=URL.createObjectURL(blob);
+  const name="scooby-edit-"+new Date().toISOString().slice(0,19).replace(/[:T]/g,"-")+"."+ext;
+  try{exportFile=new File([blob],name,{type:blob.type||"video/"+ext})}catch(e){exportFile=null}
+  const dl=$("exportDl");
+  dl.href=exportUrl;dl.download=name;
+  dl.textContent="⬇ Unduh hasil ("+ext.toUpperCase()+", "+(blob.size/1048576).toFixed(1)+" MB)";
+  let canShare=false;
+  try{canShare=!!(exportFile&&navigator.canShare&&navigator.canShare({files:[exportFile]}))}catch(e){}
+  $("exportShare").hidden=!canShare;
+  $("exportResult").hidden=false;
+  /* Coba unduh otomatis lewat anchor blob. Bila browser memblokir unduhan
+     otomatis (sering di HP), tombol unduh di atas tetap tinggal dan bisa
+     diketuk sendiri — ketukan pengguna tidak diblokir. */
+  try{dl.click()}catch(e){}
+  return name;
+}
+$("exportShare").onclick=async()=>{
+  if(!exportFile)return;
+  try{await navigator.share({files:[exportFile],title:"SCOOBY EDIT"})}
+  catch(e){if(e&&e.name!=="AbortError")status("Berbagi gagal ("+(e.name||e)+"). Ketuk tombol Unduh hasil saja.")}
+};
 $("btnExport").onclick=()=>{
   if(exporting)return;
   if(!clips.length){status("Impor media dulu sebelum ekspor.");return}
-  if(!canvas.captureStream||typeof MediaRecorder==="undefined"){status("Browser ini tidak mendukung ekspor video (MediaRecorder). Coba Chrome/Edge terbaru.");return}
-  ensureAudioGraph();
-  const stream=canvas.captureStream(+$("exportFps").value||30);
-  if(audioDest)audioDest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
-  const mimes=["video/mp4;codecs=avc1,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
-  const mime=mimes.find(m=>{try{return MediaRecorder.isTypeSupported(m)}catch(e){return false}});
-  if(!mime){status("Browser ini tidak mendukung format rekaman video apa pun.");return}
-  chunks=[];recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:+$("exportQ").value,audioBitsPerSecond:160000});
-  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-  recorder.onstop=()=>{
-    const ext=mime.includes("mp4")?"mp4":"webm";
-    const blob=new Blob(chunks,{type:mime.split(";")[0]});
-    const a=document.createElement("a");a.href=URL.createObjectURL(blob);
-    a.download="scooby-edit-"+new Date().toISOString().slice(0,19).replace(/[:T]/g,"-")+"."+ext;
-    document.body.appendChild(a);a.click();a.remove();
-    $("exportProg").hidden=true;exporting=false;$("btnExport").disabled=false;if(recorder._restoreSize)recorder._restoreSize();
-    status("Ekspor selesai ("+ext.toUpperCase()+", "+(blob.size/1048576).toFixed(1)+" MB). Berkas diunduh.");
-  };
+  const missing=[];
+  if(typeof MediaRecorder==="undefined")missing.push("MediaRecorder");
+  if(!canvas.captureStream)missing.push("canvas.captureStream");
+  if(missing.length){
+    status("Ekspor tidak didukung browser ini: "+missing.join(" + ")+" tidak tersedia. Ini biasanya terjadi kalau halaman dibuka di browser bawaan aplikasi lain (mis. TikTok/Facebook/Instagram) atau browser lama. Buka alamat situs ini langsung di Chrome Android terbaru, lalu coba ekspor lagi.");
+    return;
+  }
+  /* Atur ukuran kanvas DULU, baru captureStream: mengubah ukuran kanvas
+     sesudah stream dibuat bisa mematikan track rekaman di Chrome Android.
+     Ukuran dipaksa genap karena encoder H.264 menolak dimensi ganjil. */
   const _res=+$("exportRes").value,_ow=canvas.width,_oh=canvas.height;
-  if(_res){const sc=_res/Math.min(_ow,_oh);canvas.width=Math.round(_ow*sc/2)*2;canvas.height=Math.round(_oh*sc/2)*2;draw()}
-  recorder._restoreSize=()=>{canvas.width=_ow;canvas.height=_oh;draw()};
+  let tw=_ow,th=_oh;
+  if(_res){const sc=_res/Math.min(_ow,_oh);tw=_ow*sc;th=_oh*sc}
+  tw=Math.max(2,Math.round(tw/2)*2);th=Math.max(2,Math.round(th/2)*2);
+  if(tw!==_ow||th!==_oh){canvas.width=tw;canvas.height=th;draw()}
+  const restoreSize=()=>{if(canvas.width!==_ow||canvas.height!==_oh){canvas.width=_ow;canvas.height=_oh;draw()}};
+  const fps=+$("exportFps").value||30,vbr=+$("exportQ").value||6000000;
+  const hasAudio=ensureAudioGraph();
+  const supported=m=>{
+    if(!m)return true; /* "" = bawaan browser, selalu dicoba */
+    try{return !MediaRecorder.isTypeSupported||MediaRecorder.isTypeSupported(m)}catch(e){return false}
+  };
+  const candidates=EXPORT_MIMES.filter(supported);
+  /* Coba berurutan: dengan audio dulu; bila semua format ditolak (kombinasi
+     codec+audio tidak didukung), ulangi tanpa audio. Tiap format juga dicoba
+     ulang tanpa bitrate paksa, karena sebagian HP menolak bitrate tinggi. */
+  let started=null,lastErr=null;
+  outer:
+  for(const withAudio of (hasAudio?[true,false]:[false])){
+    for(const mime of candidates){
+      for(const useBitrate of [true,false]){
+        let stream=null;
+        try{
+          try{stream=canvas.captureStream(fps)}catch(e){stream=canvas.captureStream()}
+          if(withAudio&&audioDest)audioDest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+          const opts={};
+          if(mime)opts.mimeType=mime;
+          if(useBitrate){opts.videoBitsPerSecond=vbr;if(withAudio)opts.audioBitsPerSecond=160000}
+          const rec=new MediaRecorder(stream,opts);
+          chunks=[];
+          rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+          rec.start(250); /* start sekalian diuji: sebagian browser baru menolak di sini */
+          started={rec,mime,withAudio};
+          break outer;
+        }catch(e){
+          lastErr=e;
+          if(stream)stream.getTracks().forEach(t=>{try{t.stop()}catch(_){}});
+        }
+      }
+    }
+  }
+  if(!started){
+    restoreSize();
+    status("Ekspor gagal dimulai: browser menolak semua format rekaman yang dicoba (MP4 H.264, WebM VP9/VP8, sampai format bawaan browser, dengan dan tanpa audio)"+(lastErr?" — sebab terakhir: "+(lastErr.name||"Error")+(lastErr.message?" ("+lastErr.message+")":""):"")+". Coba turunkan Resolusi ekspor ke 720p/480p dan FPS ke 30, lalu ekspor lagi. Kalau masih gagal, buka situs ini di Chrome Android terbaru (bukan browser bawaan aplikasi lain).");
+    return;
+  }
+  recorder=started.rec;
+  const usedMime=recorder.mimeType||started.mime||"";
+  let finished=false;
+  const finishUI=()=>{
+    $("exportProg").hidden=true;exporting=false;$("btnExport").disabled=false;restoreSize();
+  };
+  recorder.onerror=e=>{
+    if(finished)return;finished=true;
+    const err=(e&&e.error)||e;
+    finishUI();setPlaying(false);
+    status("Ekspor berhenti di tengah jalan: "+((err&&(err.name||err.message))||"kesalahan perekam")+". Coba lagi dengan Resolusi ekspor 720p/480p atau FPS 30 — resolusi/FPS tinggi bisa melebihi kemampuan encoder HP.");
+  };
+  recorder.onstop=()=>{
+    if(finished)return;finished=true;
+    const ext=exportExt(usedMime);
+    const blob=new Blob(chunks,{type:(usedMime||"video/"+ext).split(";")[0]});
+    finishUI();
+    if(!blob.size){
+      status("Ekspor selesai tapi hasilnya kosong (0 byte) — perekam browser tidak menghasilkan data. Coba lagi dengan Resolusi ekspor 720p/480p, dan pastikan tab ini tetap terbuka/terlihat selama ekspor.");
+      return;
+    }
+    showExportResult(blob,ext);
+    status("Ekspor selesai ("+ext.toUpperCase()+", "+(blob.size/1048576).toFixed(1)+" MB"+(started.withAudio?"":", tanpa audio karena format dengan audio ditolak browser ini")+"). Kalau berkas belum terunduh otomatis, ketuk tombol Unduh hasil di panel Ekspor.");
+  };
   exporting=true;$("btnExport").disabled=true;$("exportProg").hidden=false;$("exportProg").value=0;
-  playhead=0;seekAll();recorder.start(250);
-  status("Mengekspor real-time… jangan tutup tab ini.");
+  $("exportResult").hidden=true;
+  playhead=0;seekAll();
+  status("Mengekspor real-time ("+(usedMime||"format bawaan browser")+(started.withAudio?", dengan audio":", tanpa audio")+")… jangan tutup tab ini.");
   setPlaying(true);
   const tick=()=>{if(!exporting)return;$("exportProg").value=totalDur()?Math.min(100,playhead/totalDur()*100):0;requestAnimationFrame(tick)};
   tick();
 };
-function finishExport(){if(recorder&&recorder.state!=="inactive")setTimeout(()=>recorder.stop(),300)}
+function finishExport(){if(recorder&&recorder.state!=="inactive")setTimeout(()=>{try{recorder.stop()}catch(e){}},300)}
 
 /* ---------- fitur profesional ---------- */
 function ensureClip(c){

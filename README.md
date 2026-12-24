@@ -24,7 +24,9 @@ Editor video di browser oleh **Duha / DWDA** (Lombok Timur). Satu file `index.ht
 ## Batas ekspor browser (jujur)
 
 - Ekspor memakai `canvas.captureStream` + `MediaRecorder`, berjalan **real-time**: lama ekspor sama dengan durasi video. Tab jangan ditutup selama ekspor.
-- Format hasil mengikuti dukungan browser: **MP4** bila browser mendukung (mis. Safari/Chrome baru), kalau tidak **WebM**. WebM tidak selalu bisa diputar di semua pemutar/galeri HP.
+- Format dicoba **berurutan** sampai ada yang diterima browser: MP4 `avc1+mp4a` → MP4 `avc1` → MP4 polos → WebM VP9+Opus → VP9 → VP8+Opus → VP8 → WebM polos → format bawaan browser (tanpa `mimeType`). Tiap format dicoba dengan audio dulu, lalu **tanpa audio** bila kombinasi codec+audio ditolak, dan dicoba ulang tanpa bitrate paksa bila bitrate pilihan ditolak HP. Ukuran kanvas diatur (dan dipaksa genap untuk encoder H.264) **sebelum** `captureStream` dibuat, karena mengubah ukuran sesudahnya bisa mematikan track rekaman di Chrome Android. Dengan urutan ini ekspor jalan di Chrome Android; hasil **MP4** bila didukung (bisa diputar galeri HP), kalau tidak **WebM** (tidak selalu bisa diputar di semua pemutar/galeri HP).
+- Sesudah ekspor selesai, berkas dicoba diunduh otomatis lewat anchor blob; bila unduhan otomatis diblokir browser, di panel Ekspor tetap muncul tombol **⬇ Unduh hasil** yang bisa diketuk sendiri, plus tombol **📤 Bagikan / Simpan ke…** (Web Share API) bila browser mendukung berbagi berkas — di HP ini bisa menyimpan hasil ke Galeri/Drive/WhatsApp.
+- Bila ekspor tetap bilang tidak didukung, pesan di layar menyebut sebabnya: `MediaRecorder`/`canvas.captureStream` tidak tersedia (biasanya karena halaman dibuka di browser bawaan aplikasi lain seperti TikTok/Facebook, atau browser lama — buka alamatnya langsung di Chrome Android terbaru), semua format ditolak browser (coba resolusi 720p/480p dan FPS 30), perekam berhenti di tengah, atau hasil kosong.
 - Kualitas dibatasi bitrate pilihan (2,5 / 6 / 12 Mbps) dan resolusi kanvas.
 - Codec sumber yang tidak bisa diputar browser (mis. sebagian H.265/HEVC di Chrome) tidak bisa diimpor di versi web; pakai aplikasi Android SCOOBY EDIT untuk berkas seperti itu.
 - Semua berkas diproses lokal di perangkat, tidak diunggah ke server mana pun.
@@ -34,7 +36,7 @@ Editor video di browser oleh **Duha / DWDA** (Lombok Timur). Satu file `index.ht
 1. Buka halaman web-nya.
 2. Ketuk **Impor Video / Foto / Audio**, pilih berkas.
 3. Atur klip di timeline, tambah teks/filter sesuai kebutuhan.
-4. Di panel kanan klik tombol **Ekspor** untuk membuka isinya, lalu ketuk **Ekspor & Unduh Video**, tunggu sampai selesai, berkas hasil terunduh.
+4. Di panel kanan klik tombol **Ekspor** untuk membuka isinya, lalu ketuk **Ekspor & Unduh Video**, tunggu sampai selesai. Berkas hasil terunduh otomatis; kalau tidak, ketuk tombol **⬇ Unduh hasil** (atau **📤 Bagikan / Simpan ke…**) yang muncul di panel Ekspor.
 
 ## Tampilan desktop & fitur profesional
 
@@ -57,7 +59,7 @@ Situs otomatis mendeteksi layar HP (media query lebar layar + pointer sentuh) da
 - **Template proyek**: YouTube Landscape, TikTok/Reels Portrait, Promo UMKM, Tutorial Rekaman Layar (rasio + teks pembuka/penutup; template tutorial menyalakan Zoom Ikuti Kursor Video).
 - **Autosave IndexedDB — proyek tidak hilang walau di-refresh**: setiap perubahan tersimpan otomatis (jeda ±0,5 detik, juga saat tab disembunyikan/ditutup) ke IndexedDB browser ini, **termasuk berkas media asli** (video/foto/audio sebagai File/Blob, berkas yang sama untuk beberapa klip hanya disimpan sekali) dan semua settingan: klip (posisi, trim, kecepatan, volume, overlay, keyframe, transisi, color grading, chroma key, stabilisasi, fade), teks, subtitle, filter preset, efek, LUT `.cube`, Zoom Ikuti Kursor Video + levelnya, rasio kanvas, zoom timeline, posisi playhead, klip terpilih, bahasa, sumber/model Auto Subtitle, dan settingan ekspor. Saat halaman dibuka lagi, proyek terakhir **pulih penuh otomatis tanpa impor ulang**. Tombol di panel kiri: **Pulihkan Autosave** (memuat simpanan secara manual), **🆕 Proyek Baru** (mengosongkan editor + menghapus simpanan, dengan konfirmasi), dan **🗑 Hapus Simpanan** (menghapus autosave; proyek di layar tetap ada dan autosave menyala lagi pada perubahan berikutnya). Batasnya: simpanan hanya ada di browser/perangkat yang sama (bukan cloud), menghapus data situs/cache browser ikut menghapusnya, dan media yang sangat besar bisa kena kuota penyimpanan browser — bila itu terjadi, settingan tetap tersimpan di localStorage dan media mungkin perlu diimpor ulang (pesannya tampil di panel Proyek). Autosave lama versi localStorage tetap dibaca sebagai cadangan.
 - **Simpan/buka proyek JSON** (menu ⋮): berkas `.json` berisi metadata/settingan saja **tanpa berkas media** — saat dibuka, impor ulang media dengan nama berkas yang sama dan klipnya pulih otomatis.
-- **Ekspor**: pilihan resolusi (480p/720p/1080p/ikuti kanvas), FPS 24/30/60, bitrate. Tetap real-time via MediaRecorder (lihat batas ekspor di atas); FPS/resolusi tinggi membebani perangkat dan hasil akhir mengikuti kemampuan browser.
+- **Ekspor**: pilihan resolusi (480p/720p/1080p/ikuti kanvas), FPS 24/30/60, bitrate. Tetap real-time via MediaRecorder dengan fallback format MP4 → WebM → bawaan browser dan fallback tanpa audio (lihat batas ekspor di atas); FPS/resolusi tinggi membebani perangkat dan hasil akhir mengikuti kemampuan browser.
 - **Multi-bahasa** Indonesia/English untuk label utama antarmuka.
 
 ## Sumber terbuka & lisensi
