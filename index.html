@@ -326,7 +326,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:16px}
     <div class="row" style="margin-top:6px"><button id="btnAutoSub" aria-pressed="false" title="Buat subtitle otomatis dari audio di dalam klip video/audio terpilih">🎬 Auto Subtitle dari Video</button></div>
     <progress id="autoSubProg" max="100" value="0" hidden></progress>
     <div id="autoSubLive" class="note" aria-live="polite"></div>
-    <p class="note" id="autoSubNote">Mode video membaca audio langsung dari berkas klip video/audio terpilih (bukan mikrofon) dan mengenalinya dengan Whisper yang berjalan di browser. Pertama kali perlu internet untuk mengunduh model Whisper sekali (Tiny ±40 MB, Base lebih besar); sesudah itu model tersimpan di cache browser. Audio tidak diunggah ke server. Hasil segmen ber-timestamp jadi klip subtitle di timeline, auto-potong 1 kata per balok secara bawaan, jadi tiap kata muncul bergantian sesuai waktunya (bisa diganti 1/3/5/7 di pilihan Kata per balok), dan bisa diklik untuk diedit teksnya.</p>
+    <p class="note" id="autoSubNote">Mode video membaca audio langsung dari berkas klip video/audio terpilih (bukan mikrofon) dan mengenalinya dengan Whisper yang berjalan di browser. Pertama kali perlu internet untuk mengunduh model Whisper sekali (Tiny ±40 MB, Base lebih besar); sesudah itu model tersimpan di cache browser. Audio tidak diunggah ke server. Hasilnya jadi klip subtitle di timeline dengan timestamp per kata Whisper yang diselaraskan ke deteksi energi audio, jadi warna kata hanya berjalan/muncul saat kata diucapkan dan berhenti saat hening (tidak jalan sendiri). Auto-potong 1 kata per balok secara bawaan (bisa diganti 1/3/5/7 di pilihan Kata per balok), dan bisa diklik untuk diedit teksnya.</p>
     <div class="row" style="margin-top:6px"><button id="btnSrt">Impor .srt</button></div>
     <input type="file" id="srtInput" accept=".srt,text/plain" hidden>
     <p class="note" data-i18n="mediaNote">Impor video, foto, audio, atau subtitle .srt. Klip visual bisa dijadikan overlay dari panel kanan.</p>
@@ -887,7 +887,7 @@ function syncPanel(){
 $("filter").onchange=e=>{const c=sel();if(c){c.filter=e.target.value;draw();autosave()}};
 $("speed").oninput=e=>{const c=sel();if(!c)return;c.speed=+e.target.value;$("speedVal").textContent=c.speed.toFixed(2)+"×";renderTimeline();draw()};
 $("volume").oninput=e=>{const c=sel();if(!c)return;c.volume=+e.target.value;$("volVal").textContent=Math.round(c.volume*100)+"%";if(c.el)c.el.volume=Math.min(1,c.volume);autosave()};
-$("textContent").oninput=e=>{const c=sel();if(c&&(c.type==="text"||c.type==="subtitle")){c.text=e.target.value;c.name=e.target.value;if(c.type==="subtitle"&&editingSubId===c.id)$("subText").value=c.text;renderTimeline();draw()}};
+$("textContent").oninput=e=>{const c=sel();if(c&&(c.type==="text"||c.type==="subtitle")){c.text=e.target.value;c.name=e.target.value;if(c.type==="subtitle"){c.wordTimes=null;c.voiceSync=false}if(c.type==="subtitle"&&editingSubId===c.id)$("subText").value=c.text;renderTimeline();draw()}};
 $("textSize").oninput=e=>{const c=sel();if(c){c.size=+e.target.value;draw();autosave()}};
 $("textY").oninput=e=>{const c=sel();if(c){c.y=+e.target.value;draw();autosave()}};
 $("textColor").oninput=e=>{const c=sel();if(c){c.color=e.target.value;draw();autosave()}};
@@ -1227,6 +1227,9 @@ function ensureClip(c){
   c.look=c.look||"none";c.lookInt=c.lookInt==null?1:c.lookInt;
   c.fx=c.fx||"none";c.fxInt=c.fxInt==null?0.6:c.fxInt;
   c.subMode=c.subMode||"none";c.subAnim=c.subAnim||"none";
+  c.voiceSync=!!c.voiceSync;
+  if(!Array.isArray(c.wordTimes))c.wordTimes=null;
+  if(!Array.isArray(c.voiceSpans))c.voiceSpans=null;
   c.lutId=c.lutId||null;c.lutName=c.lutName||"";c.lutInt=c.lutInt==null?1:c.lutInt;
   return c;
 }
@@ -1903,8 +1906,8 @@ function syncLookPanel(c){
 /* subtitle */
 function lastSubPreset(){const p=[...clips].reverse().find(x=>x.type==="subtitle"&&(x.subMode!=="none"||x.subAnim!=="none"));
   return p?{subMode:p.subMode,subAnim:p.subAnim}:{subMode:"none",subAnim:"none"}}
-function addSubtitle(text,start,durS){
-  const c=ensureClip({id:uid++,type:"subtitle",name:text||"Subtitle di sini",text:text||"Subtitle di sini",start:start==null?playhead:start,trimStart:0,trimEnd:durS||3,speed:1,volume:1,filter:"none",size:40,y:92,color:"#ffffff",el:null,...lastSubPreset()});
+function addSubtitle(text,start,durS,extra){
+  const c=ensureClip({id:uid++,type:"subtitle",name:text||"Subtitle di sini",text:text||"Subtitle di sini",start:start==null?playhead:start,trimStart:0,trimEnd:durS||3,speed:1,volume:1,filter:"none",size:40,y:92,color:"#ffffff",el:null,...lastSubPreset(),...(extra||{})});
   clips.push(c);selId=c.id;renderTimeline();syncPanel();draw();autosave();return c;
 }
 /* Auto-potong subtitle: maksimal N kata per balok (pilihan 1/3/5/7,
@@ -1932,6 +1935,154 @@ function splitSubtitleWords(text,start,end){
   }
   return out;
 }
+/* ---------- sinkron warna kata dengan suara ----------
+   Warna kata subtitle hanya berjalan/muncul saat kata benar-benar
+   diucapkan; saat hening warna BERHENTI (tidak jalan sendiri merata
+   sepanjang klip). Caranya:
+   1) Timestamp per kata dari Whisper (return_timestamps:"word") bila
+      model mendukungnya — tiap kata punya waktu mulai/selesai sendiri.
+   2) Deteksi energi audio (RMS per frame 10 ms, ambang adaptif dari
+      lantai noise) menghasilkan rentang ada-suara (voice spans).
+      Timestamp kata diselaraskan (snap) ke rentang ada-suara terdekat,
+      dan bila timestamp per kata tidak ada, kata-kata dibagi hanya di
+      dalam rentang ada-suara — jeda hening dilewati, bukan diisi kata.
+   Hasilnya disimpan per klip subtitle: wordTimes [{a,b}] dan
+   voiceSpans [[a,b]] relatif terhadap awal klip (detik timeline),
+   plus voiceMap global rentang ada-suara hasil analisis terakhir.
+   Semuanya ikut autosave/proyek, jadi sinkronnya tidak hilang. */
+let voiceMap=null; // {a,b,spans:[[a,b],...]} detik timeline
+function mergeSpans(spans,gap){
+  const list=(spans||[]).filter(x=>x&&isFinite(x[0])&&isFinite(x[1])&&x[1]>x[0])
+    .map(x=>[+x[0],+x[1]]).sort((x,y)=>x[0]-y[0]);
+  const out=[];
+  for(const sp of list){
+    const last=out[out.length-1];
+    if(last&&sp[0]<=last[1]+(gap||0))last[1]=Math.max(last[1],sp[1]);
+    else out.push([sp[0],sp[1]]);
+  }
+  return out;
+}
+function analyzeVoiceSpans(pcm,sr){
+  sr=sr||16000;
+  if(!pcm||!pcm.length)return[];
+  const hop=Math.max(1,Math.round(sr*0.01)),win=Math.max(hop,Math.round(sr*0.025));
+  const n=Math.max(1,Math.floor(pcm.length/hop)),rms=new Float32Array(n);
+  for(let i=0;i<n;i++){
+    const s0=i*hop;let sum=0,cnt=0;
+    for(let j=s0;j<Math.min(pcm.length,s0+win);j++){sum+=pcm[j]*pcm[j];cnt++}
+    rms[i]=Math.sqrt(sum/Math.max(1,cnt));
+  }
+  const sorted=[...rms].sort((a,b)=>a-b);
+  const pct=q=>sorted[Math.min(sorted.length-1,Math.floor(q*sorted.length))]||0;
+  const noise=pct(0.10),loud=pct(0.95);
+  if(loud<0.004)return[]; // praktis tidak ada suara sama sekali
+  const on=Math.max(0.006,noise*3,noise+(loud-noise)*0.10),off=on*0.6;
+  // haluskan RMS (rata-rata bergerak 5 frame = 50 ms) agar tidak berkedip
+  const sm=new Float32Array(n);
+  for(let i=0;i<n;i++){let sum=0,cnt=0;
+    for(let j=Math.max(0,i-2);j<=Math.min(n-1,i+2);j++){sum+=rms[j];cnt++}
+    sm[i]=sum/cnt}
+  const spans=[];let start=null;
+  for(let i=0;i<n;i++){
+    if(start==null&&sm[i]>=on)start=i*hop/sr;
+    else if(start!=null&&sm[i]<off){spans.push([start,i*hop/sr]);start=null}
+  }
+  if(start!=null)spans.push([start,pcm.length/sr]);
+  // gabung jeda pendek (<0,28 dtk, jeda antar kata), buang bunyi sangat
+  // singkat (<0,08 dtk), lalu beri bantalan 0,06 dtk di tiap sisi
+  return mergeSpans(mergeSpans(spans,0.28).filter(x=>x[1]-x[0]>=0.08)
+    .map(x=>[Math.max(0,x[0]-0.06),x[1]+0.06]),0.05);
+}
+function spansIn(spans,a,b){
+  return (spans||[]).map(x=>[Math.max(a,x[0]),Math.min(b,x[1])]).filter(x=>x[1]>x[0]);
+}
+function voicedElapsed(spans,a,t){
+  let sum=0;for(const x of spans||[])sum+=Math.max(0,Math.min(t,x[1])-Math.max(a,x[0]));
+  return sum;
+}
+function timeAtVoicedElapsed(spans,a,elapsed){
+  let left=Math.max(0,elapsed);
+  for(const x of spans||[]){
+    const s0=Math.max(a,x[0]),len=x[1]-s0;
+    if(len<=0)continue;
+    if(left<=len)return s0+left;
+    left-=len;
+  }
+  const last=(spans||[])[(spans||[]).length-1];
+  return last?last[1]:a;
+}
+/* Bagi kata-kata hanya di dalam rentang ada-suara [a,b]: waktu hening
+   dilewati, jadi kata berikutnya baru muncul saat suara ada lagi. */
+function alignWordsToVoice(words,a,b,spans){
+  const inside=spansIn(spans,a,b);
+  const totalV=inside.reduce((m,x)=>m+(x[1]-x[0]),0);
+  const weights=words.map(w=>Math.max(2,String(w).length));
+  const totalW=weights.reduce((m,x)=>m+x,0)||1;
+  const out=[];let done=0;
+  words.forEach((w,i)=>{
+    let start,end;
+    if(inside.length&&totalV>=0.05){
+      start=timeAtVoicedElapsed(inside,a,totalV*done/totalW);
+      done+=weights[i];
+      end=timeAtVoicedElapsed(inside,a,totalV*done/totalW);
+    }else{
+      start=a+(b-a)*(done/totalW);done+=weights[i];end=a+(b-a)*(done/totalW);
+    }
+    if(inside.length&&totalV>=0.05){
+      // Kata tidak boleh membentang melewati hening: bila awal dan akhir
+      // kata jatuh di rentang suara berbeda, kata dimulai di rentang
+      // berikutnya (saat suara ada lagi), bukan sebelum jeda.
+      const sSpan=inside.find(x=>start>=x[0]-0.01&&start<x[1]);
+      const eSpan=inside.find(x=>end>x[0]&&end<=x[1]+0.01);
+      if(sSpan&&eSpan&&sSpan!==eSpan)start=eSpan[0];
+      else if(sSpan&&end>sSpan[1])end=sSpan[1];
+    }
+    if(!(end>start))end=start+0.05;
+    out.push({text:w,start,end});
+  });
+  return out;
+}
+/* Selaraskan satu kata ber-timestamp Whisper ke energi audio: bila
+   timestamp-nya jatuh di hening, geser ke rentang ada-suara terdekat. */
+function snapWordToVoice(w,spans){
+  if(!spans||!spans.length)return w;
+  const overlap=spans.filter(x=>x[1]>w.start&&x[0]<w.end);
+  if(overlap.length){
+    const start=Math.max(w.start,overlap[0][0]-0.04);
+    let end=Math.min(w.end,overlap[overlap.length-1][1]+0.04);
+    if(end<start+0.08)end=Math.min(overlap[overlap.length-1][1]+0.04,start+0.08);
+    return {text:w.text,start,end:Math.max(end,start+0.05)};
+  }
+  const prev=[...spans].reverse().find(x=>x[1]<=w.start);
+  const next=spans.find(x=>x[0]>=w.end);
+  let best=null,bestDist=Infinity;
+  // Kata yang mulai jelas sesudah suara sebelumnya berhenti lebih
+  // mungkin diucapkan saat suara berikutnya ada: geser ke depan,
+  // jangan dimunculkan mundur sebelum waktunya.
+  if(next&&(!prev||w.start-prev[1]>0.25)&&next[0]-w.start<=1.5){best=next;bestDist=next[0]-w.end}
+  else for(const x of spans){
+    const d=x[0]>=w.end?x[0]-w.end:w.start-x[1];
+    if(d<bestDist){bestDist=d;best=x}
+  }
+  if(!best||bestDist>0.8&&best!==next)return w; // terlalu jauh: percaya timestamp saja
+  const len=Math.max(0.12,w.end-w.start);
+  if(best[0]>=w.end)return {text:w.text,start:best[0],end:Math.min(best[1],best[0]+len)};
+  return {text:w.text,start:Math.max(best[0],best[1]-len),end:best[1]};
+}
+/* Kelompokkan kata ber-waktu jadi balok subtitle (maks N kata): balok
+   mulai di kata pertama dan selesai di kata terakhir, tidak memanjang
+   ke hening; wordTimes/voiceSpans relatif terhadap awal balok. */
+function groupWordsToBlocks(wordList,spans){
+  const max=subWordsPerBlock(),out=[];
+  for(let i=0;i<wordList.length;i+=max){
+    const g=wordList.slice(i,i+max);
+    const start=g[0].start,end=Math.max(g[g.length-1].end,start+0.05);
+    out.push({text:g.map(w=>w.text).join(" "),start,end,
+      wordTimes:g.map(w=>({a:Math.max(0,w.start-start),b:Math.max(0.05,w.end-start)})),
+      voiceSpans:spansIn(spans,start,end).map(x=>[x[0]-start,x[1]-start])});
+  }
+  return out;
+}
 $("btnSub").onclick=()=>{const c=addSubtitle();status("Subtitle ditambahkan — klik subtitle di pratinjau/timeline untuk mengedit teksnya.");openSubtitleEditor(c)};
 /* ---------- auto subtitle ----------
    Dua sumber:
@@ -1947,6 +2098,7 @@ $("btnSub").onclick=()=>{const c=addSubtitle();status("Subtitle ditambahkan — 
    Hasil keduanya jadi klip subtitle biasa di jalur Subtitle, jadi
    bisa diklik/diedit seperti subtitle manual. */
 let autoSubRec=null,autoSubOn=false,autoSubStart=null,autoSubCount=0,autoSubTimer=null;
+let autoSubVoice=[],autoSubSpeechStart=null; // rentang ada-suara mode mikrofon (detik timeline)
 let autoSubLast={text:"",at:-99};
 let whisperBusy=false;
 function autoSubMode(){return $("autoSubMode").value}
@@ -1963,8 +2115,8 @@ function updateAutoSubUI(){
 }
 $("autoSubMode").onchange=()=>{
   $("autoSubNote").textContent=autoSubMode()==="mic"
-    ?"Mode mikrofon memakai pengenalan suara browser (bahasa Indonesia). Umumnya hanya jalan di Chrome/Edge lewat HTTPS, perlu izin mikrofon dan internet, dan suara video harus terdengar mikrofon (putar lewat speaker). Hasilnya jadi klip subtitle di timeline sesuai waktu bicara, bawaan 1 kata per balok (pilihan 1/3/5/7), dan bisa diklik untuk diedit teksnya."
-    :"Mode video membaca audio langsung dari berkas klip video/audio terpilih (bukan mikrofon) dan mengenalinya dengan Whisper yang berjalan di browser. Pertama kali perlu internet untuk mengunduh model Whisper sekali (Tiny ±40 MB, Base lebih besar); sesudah itu model tersimpan di cache browser. Audio tidak diunggah ke server. Hasil segmen ber-timestamp jadi klip subtitle di timeline, bawaan 1 kata per balok (pilihan 1/3/5/7), dan bisa diklik untuk diedit teksnya.";
+    ?"Mode mikrofon memakai pengenalan suara browser (bahasa Indonesia). Umumnya hanya jalan di Chrome/Edge lewat HTTPS, perlu izin mikrofon dan internet, dan suara video harus terdengar mikrofon (putar lewat speaker). Hasilnya jadi klip subtitle di timeline sesuai waktu bicara (warna kata berhenti saat hening), bawaan 1 kata per balok (pilihan 1/3/5/7), dan bisa diklik untuk diedit teksnya."
+    :"Mode video membaca audio langsung dari berkas klip video/audio terpilih (bukan mikrofon) dan mengenalinya dengan Whisper yang berjalan di browser. Pertama kali perlu internet untuk mengunduh model Whisper sekali (Tiny ±40 MB, Base lebih besar); sesudah itu model tersimpan di cache browser. Audio tidak diunggah ke server. Timestamp per kata Whisper diselaraskan ke deteksi energi audio, jadi warna kata hanya berjalan saat kata diucapkan dan berhenti saat hening. Bawaan 1 kata per balok (pilihan 1/3/5/7), dan bisa diklik untuk diedit teksnya.";
   updateAutoSubUI();
 };
 function stopAutoSubtitle(msg){
@@ -1986,8 +2138,16 @@ function finalizeAutoSubtitle(raw){
   start=Math.max(0,start);
   const durS=Math.max(1.2,Math.min(Math.max(7,words*0.38),Math.max(playhead-start,words*0.38)));
   autoSubStart=null;
-  const parts=splitSubtitleWords(text,start,start+durS);
-  for(const seg of parts)addSubtitle(seg.text,seg.start,Math.max(0.01,seg.end-seg.start));
+  if(autoSubSpeechStart!=null){autoSubVoice.push([autoSubSpeechStart,playhead]);autoSubSpeechStart=null}
+  const micSpans=spansIn(autoSubVoice,start,start+durS);
+  const wordList=alignWordsToVoice(text.split(" "),start,start+durS,micSpans);
+  const parts=groupWordsToBlocks(wordList,micSpans);
+  for(const seg of parts)addSubtitle(seg.text,seg.start,Math.max(0.01,seg.end-seg.start),
+    micSpans.length?{voiceSync:true,wordTimes:seg.wordTimes,voiceSpans:seg.voiceSpans}:null);
+  if(micSpans.length){
+    const all=mergeSpans([...(voiceMap?voiceMap.spans:[]),...autoSubVoice],0.05);
+    voiceMap={a:all[0][0],b:all[all.length-1][1],spans:all};
+  }
   autoSubCount+=parts.length;
   $("autoSubLive").textContent="🎙 "+text;
   status("Auto Subtitle: "+autoSubCount+" klip subtitle dibuat di timeline — klik klipnya untuk mengedit teks.");
@@ -2004,8 +2164,9 @@ function startMicAutoSubtitle(){
   if(playhead>=totalDur()-0.05){playhead=0;seekAll();updatePlayheadUI()}
   const rec=new SR();
   rec.lang="id-ID";rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;
-  autoSubRec=rec;autoSubOn=true;autoSubStart=null;autoSubCount=0;autoSubLast={text:"",at:-99};
-  rec.onspeechstart=()=>{if(autoSubStart==null)autoSubStart=playhead};
+  autoSubRec=rec;autoSubOn=true;autoSubStart=null;autoSubCount=0;autoSubLast={text:"",at:-99};autoSubVoice=[];autoSubSpeechStart=null;
+  rec.onspeechstart=()=>{if(autoSubStart==null)autoSubStart=playhead;if(autoSubSpeechStart==null)autoSubSpeechStart=playhead};
+  rec.onspeechend=()=>{if(autoSubSpeechStart!=null){autoSubVoice.push([autoSubSpeechStart,playhead]);autoSubSpeechStart=null}};
   rec.onresult=e=>{
     if(rec!==autoSubRec)return;
     let interim="";
@@ -2165,29 +2326,65 @@ async function startWhisperAutoSubtitle(){
     $("autoSubLive").textContent="🧠 Whisper mengenali suara bahasa Indonesia dari "+c.name+
       " ("+clipSeconds.toFixed(1)+" dtk audio)… jangan tutup tab ini.";
     status("Whisper sedang mentranskripsi audio "+c.name+" di browser…");
-    const out=await pipe(pcm,{
-      return_timestamps:true,chunk_length_s:30,stride_length_s:5,
-      language:"indonesian",task:"transcribe"});
+    // Deteksi energi audio: rentang ada-suara vs hening di audio sumber.
+    const voiceSpansSrc=analyzeVoiceSpans(pcm,16000);
+    // Minta timestamp PER KATA dulu agar warna kata mengikuti kapan kata
+    // diucapkan; bila model/browser tidak mendukungnya, jatuh ke
+    // timestamp segmen dan kata dibagi hanya di rentang ada-suara.
+    let out=null,wordMode=true;
+    try{
+      out=await pipe(pcm,{
+        return_timestamps:"word",chunk_length_s:30,stride_length_s:5,
+        language:"indonesian",task:"transcribe"});
+    }catch(e){
+      wordMode=false;
+      out=await pipe(pcm,{
+        return_timestamps:true,chunk_length_s:30,stride_length_s:5,
+        language:"indonesian",task:"transcribe"});
+    }
     const chunks=(out&&out.chunks&&out.chunks.length)?out.chunks
       :(out&&out.text&&out.text.trim()?[{text:out.text,timestamp:[0,clipSeconds]}]:[]);
     const speed=c.speed||1;let made=0,first=null;
+    // Kumpulkan kata ber-waktu (detik audio sumber), diselaraskan ke suara.
+    const wordList=[];
     for(const ch of chunks){
       const text=String(ch.text||"").replace(/\s+/g," ").trim();
       if(!text)continue;
       const ts=Array.isArray(ch.timestamp)?ch.timestamp:[0,null];
       let a=typeof ts[0]==="number"?ts[0]:0;
-      let b=typeof ts[1]==="number"&&ts[1]>a?ts[1]:Math.min(clipSeconds,a+Math.max(1.2,text.split(" ").length*0.4));
-      a=Math.max(0,Math.min(a,clipSeconds));b=Math.max(a+0.4,Math.min(b,clipSeconds+0.4));
-      for(const seg of splitWhisperSegment(text,a,b)){
-        // waktu segmen (detik audio sumber) -> waktu timeline klip
-        const start=c.start+seg.start/speed;
-        const durS=Math.max(0.01,(seg.end-seg.start)/speed);
-        const sub=ensureClip({id:uid++,type:"subtitle",name:seg.text,text:seg.text,
-          start,trimStart:0,trimEnd:durS,speed:1,volume:1,filter:"none",
-          size:40,y:92,color:"#ffffff",el:null,...lastSubPreset()});
-        clips.push(sub);if(!first)first=sub;made++;
+      let b=typeof ts[1]==="number"&&ts[1]>a?ts[1]:Math.min(clipSeconds,a+Math.max(0.4,text.split(" ").length*0.4));
+      a=Math.max(0,Math.min(a,clipSeconds));b=Math.max(a+0.05,Math.min(b,clipSeconds+0.4));
+      const words=text.split(" ").filter(Boolean);
+      if(!/[\p{L}\p{N}]/u.test(text)&&wordList.length){
+        wordList[wordList.length-1].text+=text;continue; // tanda baca saja: tempel ke kata sebelumnya
       }
+      if(wordMode&&words.length===1)wordList.push(snapWordToVoice({text,start:a,end:b},voiceSpansSrc));
+      else wordList.push(...alignWordsToVoice(words,a,b,voiceSpansSrc));
     }
+    // Urutkan dan rapikan tumpang tindih antar kata.
+    wordList.sort((x,y)=>x.start-y.start);
+    for(let i=0;i<wordList.length;i++){
+      const w=wordList[i],prev=wordList[i-1];
+      if(prev&&w.start<prev.start+0.01)w.start=prev.start+0.01;
+      if(!(w.end>w.start))w.end=w.start+0.08;
+      if(prev&&prev.end>w.start)prev.end=Math.max(prev.start+0.05,w.start);
+    }
+    for(const seg of groupWordsToBlocks(wordList,voiceSpansSrc)){
+      // waktu kata (detik audio sumber) -> waktu timeline klip
+      const start=c.start+seg.start/speed;
+      const durS=Math.max(0.01,(seg.end-seg.start)/speed);
+      const sub=ensureClip({id:uid++,type:"subtitle",name:seg.text,text:seg.text,
+        start,trimStart:0,trimEnd:durS,speed:1,volume:1,filter:"none",
+        size:40,y:92,color:"#ffffff",el:null,...lastSubPreset(),
+        voiceSync:true,
+        wordTimes:seg.wordTimes.map(w=>({a:w.a/speed,b:w.b/speed})),
+        voiceSpans:seg.voiceSpans.map(x=>[x[0]/speed,x[1]/speed])});
+      clips.push(sub);if(!first)first=sub;made++;
+    }
+    // Peta ada-suara global: subtitle lain di rentang ini juga berhenti
+    // warnanya saat hening, bukan jalan sendiri.
+    voiceMap={a:c.start,b:c.start+clipSeconds/speed,
+      spans:voiceSpansSrc.map(x=>[c.start+x[0]/speed,c.start+x[1]/speed])};
     bar.value=100;
     if(!made){
       $("autoSubLive").textContent="Whisper tidak menemukan suara bicara di "+c.name+".";
@@ -2197,7 +2394,7 @@ async function startWhisperAutoSubtitle(){
     selId=first.id;playhead=Math.max(0,first.start);
     renderTimeline();syncPanel();seekAll();updatePlayheadUI();draw();autosave();
     $("autoSubLive").textContent="✅ "+made+" klip subtitle dibuat dari audio "+c.name+".";
-    status("Auto Subtitle Whisper selesai: "+made+" klip subtitle di timeline dari audio di dalam video — klik klip subtitle untuk mengedit teksnya.");
+    status("Auto Subtitle Whisper selesai: "+made+" klip subtitle di timeline dari audio di dalam video — warna kata hanya berjalan saat kata diucapkan dan berhenti saat hening. Klik klip subtitle untuk mengedit teksnya.");
   }catch(err){
     bar.hidden=true;
     const msg=err&&err.message?err.message:String(err);
@@ -2224,6 +2421,64 @@ function subWords(text){
   const raw=String(text||"").split(/\s+/).filter(Boolean);
   return raw.map((w,i)=>({w,i,last:/[.!?…]["'”’)]*$/.test(w)||i===raw.length-1}));
 }
+/* Waktu kata untuk pewarnaan: spoken = kata terakhir yang sudah mulai
+   diucapkan, speaking = kata yang sedang diucapkan sekarang (-1 saat
+   hening, warna berhenti di kata terakhir). Urutan sumber waktu:
+   wordTimes per kata (Whisper) -> voiceSpans klip -> voiceMap global
+   (hasil deteksi energi audio) -> perkiraan merata (subtitle manual
+   tanpa data suara). */
+function subTiming(c,words){
+  const lt=playhead-c.start,d=Math.max(0.01,dur(c)),n=words.length;
+  const clamp01=v=>{const x=Math.min(1,Math.max(0,v));return x<1e-9?0:x};
+  let wt=null;
+  if(Array.isArray(c.wordTimes)&&c.wordTimes.length===n&&n){
+    const cand=c.wordTimes.map(w=>({a:+w.a,b:+w.b}));
+    if(cand.every(w=>isFinite(w.a)&&isFinite(w.b)&&w.b>w.a))wt=cand;
+  }
+  let spans=null;
+  if(Array.isArray(c.voiceSpans)&&c.voiceSpans.length)spans=mergeSpans(c.voiceSpans,0);
+  else if(voiceMap&&Array.isArray(voiceMap.spans)&&c.start>=voiceMap.a-0.5&&c.start+d<=voiceMap.b+0.5)
+    spans=spansIn(voiceMap.spans,c.start,c.start+d).map(x=>[x[0]-c.start,x[1]-c.start]);
+  const wordStart=[],wordProg=[];let spoken=-1,speaking=-1;
+  if(wt){
+    wt.forEach((w,i)=>{
+      wordStart[i]=w.a;
+      if(lt>=w.a)spoken=i;
+      if(lt>=w.a&&lt<w.b)speaking=i;
+      wordProg[i]=clamp01((lt-w.a)/Math.max(0.08,Math.min(0.25,w.b-w.a)));
+    });
+  }else if(spans&&spans.length&&n){
+    // Kemajuan warna dihitung dari waktu ADA-SUARA yang sudah lewat,
+    // jadi saat hening kemajuannya membeku (tidak jalan sendiri).
+    const totalV=spans.reduce((m,x)=>m+(x[1]-x[0]),0);
+    const elapsed=voicedElapsed(spans,0,lt);
+    const inVoice=spans.some(x=>lt>=x[0]&&lt<x[1]);
+    words.forEach((_,i)=>{
+      const va=totalV*i/n,vb=totalV*(i+1)/n;
+      wordStart[i]=timeAtVoicedElapsed(spans,0,va);
+      if(lt>=wordStart[i])spoken=i;
+      wordProg[i]=clamp01((elapsed-va)/Math.max(0.05,Math.min(0.25,vb-va)));
+    });
+    speaking=inVoice?spoken:-1;
+  }else{
+    const prog=clamp01(lt/d);
+    words.forEach((_,i)=>{
+      wordStart[i]=(i/Math.max(1,n))*d;
+      if(lt>=wordStart[i])spoken=i;
+      wordProg[i]=clamp01((lt-wordStart[i])/0.25);
+    });
+    speaking=spoken;
+  }
+  // Jeda hening panjang di tengah balok (antara dua kata): subtitle
+  // hasil auto disembunyikan sampai kata berikutnya diucapkan.
+  let silentGap=false;
+  if(c.voiceSync&&speaking<0&&spoken>=0&&spoken<n-1){
+    const prevEnd=wt?wt[spoken].b:(spans&&spans.length?Math.max(...spans.filter(x=>x[1]<=lt).map(x=>x[1]),0):lt);
+    const nextStart=wordStart[spoken+1];
+    silentGap=isFinite(nextStart)&&nextStart-prevEnd>0.45&&lt>=prevEnd&&lt<nextStart;
+  }
+  return {lt,spoken,speaking,wordStart,wordProg,silentGap,known:!!(wt||(spans&&spans.length))};
+}
 function drawSubtitles(){
   subHits=[];
   const act=clips.filter(x=>x.type==="subtitle"&&playhead>=x.start&&playhead<x.start+dur(x));
@@ -2235,8 +2490,8 @@ function drawSubtitles(){
     const big=mode!=="none";
     const fs=Math.max(20,Math.round(canvas.height*(big?0.052:0.045))),lh=fs*1.3,padX=16,padY=9;
     const words=subWords(c.text);
-    const prog=Math.min(1,Math.max(0,(playhead-c.start)/Math.max(0.01,dur(c))));
-    const activeIdx=words.length?Math.min(words.length-1,Math.floor(prog*words.length)):-1;
+    const timing=subTiming(c,words);
+    if(timing.silentGap&&c.id!==selId&&c.id!==editingSubId)continue; // hening: belum ada kata, jangan tampil/jalan dulu
     ctx.save();
     ctx.font=(big?"900 ":"700 ")+fs+"px system-ui";ctx.textBaseline="middle";
     const spaceW=ctx.measureText(" ").width;
@@ -2270,14 +2525,14 @@ function drawSubtitles(){
       let cx=canvas.width/2-ln.w/2;
       const cy=y+padY+lh*(j+0.5);
       for(const wd of ln.words){
-        // kata mana yang berwarna
-        let colored=false,isActive=false;
-        if(mode==="bergerak"){colored=wd.i<=activeIdx;isActive=wd.i===activeIdx}
-        else if(mode==="terakhir"){colored=wd.last;isActive=wd.last&&wd.i<=activeIdx}
-        else if(mode==="semua"){colored=true;isActive=wd.i===activeIdx}
-        // waktu kata ini mulai (perkiraan merata sepanjang klip)
-        const wordStart=words.length?(wd.i/words.length)*dur(c):0;
-        const wt=animating?Math.min(1,Math.max(0,(lt-wordStart)/0.25)):1;
+        // Warna hanya muncul/berjalan saat kata diucapkan; saat hening
+        // speaking=-1 sehingga warna berhenti di kata terakhir.
+        const spokenYet=wd.i<=timing.spoken;
+        let colored=false,isActive=wd.i===timing.speaking;
+        if(mode==="bergerak")colored=spokenYet;
+        else if(mode==="terakhir"){colored=wd.last&&spokenYet;isActive=isActive&&wd.last}
+        else if(mode==="semua")colored=spokenYet;
+        const wt=animating?timing.wordProg[wd.i]:(spokenYet?1:0);
         let alpha=1,dy=0,scale=1;
         if(colored&&anim==="fade")alpha=0.25+0.75*wt;
         else if(colored&&anim==="slide")dy=(1-wt)*fs*0.7;
@@ -2291,7 +2546,7 @@ function drawSubtitles(){
         if(anim==="neon"&&colored){ctx.shadowColor=SUB_PALETTE[wd.i%SUB_PALETTE.length];ctx.shadowBlur=fs*0.55}
         ctx.strokeText(wd.w,0,0);
         ctx.fillStyle=colored?SUB_PALETTE[wd.i%SUB_PALETTE.length]:(c.color||"#fff");
-        if(mode==="bergerak"&&wd.i>activeIdx)ctx.globalAlpha=clipAlpha*0.55;
+        if(mode==="bergerak"&&wd.i>timing.spoken)ctx.globalAlpha=clipAlpha*0.55;
         ctx.fillText(wd.w,0,0);
         ctx.restore();
         cx+=wd.wpx+spaceW;
@@ -2316,6 +2571,7 @@ function closeSubtitleEditor(){$("subEditor").hidden=true;editingSubId=null;draw
 $("subText").addEventListener("input",e=>{
   const c=clips.find(x=>x.id===editingSubId);if(!c)return;
   c.text=e.target.value;c.name=e.target.value;
+  c.wordTimes=null;c.voiceSync=false; // teks diubah manual: waktu kata lama tidak berlaku lagi
   if(selId===c.id)$("textContent").value=c.text;
   renderTimeline();draw();autosave();
 });
@@ -2509,10 +2765,20 @@ function parseSrt(txt){
   return out;
 }
 function importSrt(file){file.text().then(txt=>{const subs=parseSrt(txt);let made=0;
-  for(const s2 of subs)
-    for(const seg of splitSubtitleWords(s2.text,s2.start,Math.max(s2.end,s2.start+0.3))){
+  for(const s2 of subs){
+    const end=Math.max(s2.end,s2.start+0.3);
+    const spans=voiceMap?spansIn(voiceMap.spans,s2.start,end):[];
+    if(spans.length){
+      // Ada peta ada-suara: kata hanya dibagi di rentang bersuara.
+      const wl=alignWordsToVoice(s2.text.replace(/\s+/g," ").trim().split(" ").filter(Boolean),s2.start,end,spans);
+      for(const seg of groupWordsToBlocks(wl,spans)){
+        addSubtitle(seg.text,seg.start,Math.max(0.01,seg.end-seg.start),
+          {voiceSync:true,wordTimes:seg.wordTimes,voiceSpans:seg.voiceSpans});made++;
+      }
+    }else for(const seg of splitSubtitleWords(s2.text,s2.start,end)){
       addSubtitle(seg.text,seg.start,Math.max(0.01,seg.end-seg.start));made++;
     }
+  }
   status(made+" balok subtitle diimpor dari "+file.name+" (maks "+subWordsPerBlock()+" kata per balok)");renderTimeline();draw()})}
 $("btnSrt").onclick=()=>$("srtInput").click();
 $("srtInput").onchange=e=>{if(e.target.files[0])importSrt(e.target.files[0]);e.target.value=""};
@@ -2559,6 +2825,7 @@ function projectState(withMedia){
     ratio:$("ratio").value,zoomOn,zoomLevel,pxPerSec,playhead,selId,
     lang:$("lang").value,autoSubMode:$("autoSubMode").value,whisperModel:$("whisperModel").value,autoSubWords:$("autoSubWords").value,
     exportQ:$("exportQ").value,exportRes:$("exportRes").value,exportFps:$("exportFps").value,
+    voiceMap:voiceMap||null,
     luts,clips:clipList};
   if(withMedia)st.media=media;
   return st;
@@ -2611,6 +2878,7 @@ function applyProject(pr){
     if(pr.exportQ)$("exportQ").value=pr.exportQ;
     if(pr.exportRes!=null)$("exportRes").value=pr.exportRes;
     if(pr.exportFps)$("exportFps").value=pr.exportFps;
+    voiceMap=(pr.voiceMap&&Array.isArray(pr.voiceMap.spans))?pr.voiceMap:null;
     selectedTrack=null;
     selId=clips.some(c=>c.id===pr.selId)?pr.selId:(clips.length?clips[0].id:null);
     playhead=Math.max(0,Math.min(+pr.playhead||0,totalDur()));
